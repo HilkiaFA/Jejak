@@ -1,4 +1,5 @@
 using UnityEngine;
+using Jejak.Core;
 
 namespace Jejak.Gameplay3
 {
@@ -31,6 +32,12 @@ namespace Jejak.Gameplay3
         private Vector3 spawnPosition;
         private Quaternion spawnRotation;
         private Terrain cachedTerrain;
+
+        private void Awake()
+        {
+            spawnPosition = transform.position;
+            spawnRotation = transform.rotation;
+        }
 
         private void Start()
         {
@@ -138,6 +145,7 @@ namespace Jejak.Gameplay3
             isCollapsed = true;
             currentHP = 0;
             reviveTimer = MaxReviveTime;
+            AudioManager.GetOrCreate().PlayDeath(transform.position);
 
             Debug.Log($"<color=red>[GP3 NPC Tumbang] {npcName} tumbang! Waktu revive di Checkpoint: 15 detik!</color>");
 

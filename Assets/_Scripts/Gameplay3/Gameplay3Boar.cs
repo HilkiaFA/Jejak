@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Jejak.Core;
 
 namespace Jejak.Gameplay3
 {
@@ -28,9 +29,16 @@ namespace Jejak.Gameplay3
         private bool isDead = false;
         private Terrain cachedTerrain;
         private int boarIndex = 0;
+        private AudioSource boarAudioSource;
 
         private static Gameplay3Boar[] allBoarsCache;
         private static float lastBoarCacheTime = -1f;
+
+        private void Awake()
+        {
+            startSpawnPos = transform.position;
+            boarIndex = transform.GetSiblingIndex();
+        }
 
         private void Start()
         {
@@ -41,6 +49,7 @@ namespace Jejak.Gameplay3
             FindCheckpoint();
             SnapToGround();
             PickNewPatrolTarget();
+            boarAudioSource = AudioManager.GetOrCreate().SetupBoarAudioSource(gameObject);
         }
 
         private void FindCheckpoint()
@@ -352,6 +361,7 @@ namespace Jejak.Gameplay3
         private void Die()
         {
             isDead = true;
+            if (boarAudioSource != null) boarAudioSource.Stop();
             StartCoroutine(RespawnRoutine());
         }
 
@@ -373,6 +383,7 @@ namespace Jejak.Gameplay3
 
             if (rend != null) rend.enabled = true;
             if (col != null) col.enabled = true;
+            if (boarAudioSource != null && !boarAudioSource.isPlaying) boarAudioSource.Play();
         }
 
         public void ResetBoar()
@@ -388,6 +399,7 @@ namespace Jejak.Gameplay3
 
             var rend = GetComponentInChildren<Renderer>();
             if (rend != null) rend.enabled = true;
+            if (boarAudioSource != null && !boarAudioSource.isPlaying) boarAudioSource.Play();
         }
     }
 }

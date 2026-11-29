@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Jejak.Player;
+using Jejak.Core;
 
 namespace Jejak.Gameplay2
 {
@@ -26,6 +27,7 @@ namespace Jejak.Gameplay2
         private Terrain cachedTerrain;
         private Transform checkpointTransform;
         private int boarIndex = 0;
+        private AudioSource boarAudioSource;
 
         private static Gameplay2Boar[] allBoarsCache;
         private static float lastBoarCacheTime = -1f;
@@ -47,6 +49,7 @@ namespace Jejak.Gameplay2
             transform.position = startNestPos;
 
             SnapToGround();
+            boarAudioSource = AudioManager.GetOrCreate().SetupBoarAudioSource(gameObject);
         }
 
         private void FindCheckpoint()
@@ -239,6 +242,7 @@ namespace Jejak.Gameplay2
         private void Die()
         {
             isDead = true;
+            if (boarAudioSource != null) boarAudioSource.Stop();
             StartCoroutine(RespawnRoutine());
         }
 
@@ -260,6 +264,7 @@ namespace Jejak.Gameplay2
 
             if (rend != null) rend.enabled = true;
             if (col != null) col.enabled = true;
+            if (boarAudioSource != null && !boarAudioSource.isPlaying) boarAudioSource.Play();
         }
 
         private void ChaseAndAttackTargets()
@@ -387,6 +392,7 @@ namespace Jejak.Gameplay2
 
             var rend = GetComponentInChildren<Renderer>();
             if (rend != null) rend.enabled = true;
+            if (boarAudioSource != null && !boarAudioSource.isPlaying) boarAudioSource.Play();
         }
 
         private void OnGUI()

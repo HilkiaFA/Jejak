@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Jejak.Player;
+using Jejak.Core;
 
 namespace Jejak.Gameplay1
 {
@@ -42,6 +43,7 @@ namespace Jejak.Gameplay1
         private bool isPlayerNearby = false;
         private Terrain cachedTerrain;
         private int boarIndex = 0;
+        private AudioSource boarAudioSource;
 
         private static BoarAI[] allBoarsCache;
         private static float lastBoarCacheTime = -1f;
@@ -73,6 +75,7 @@ namespace Jejak.Gameplay1
 
             transform.position = startNestPosition;
             StickToGround();
+            boarAudioSource = AudioManager.GetOrCreate().SetupBoarAudioSource(gameObject);
         }
 
         private void FindPlayer()
@@ -293,6 +296,7 @@ namespace Jejak.Gameplay1
         private void Die()
         {
             currentState = BoarState.Dead;
+            if (boarAudioSource != null) boarAudioSource.Stop();
             Debug.Log("<color=green>[Babi Hutan Mati] Babi hutan tumbang! Akan respawn dalam 5 detik.</color>");
 
             StartCoroutine(RespawnRoutine());
@@ -316,6 +320,7 @@ namespace Jejak.Gameplay1
 
             if (rend != null) rend.enabled = true;
             if (col != null) col.enabled = true;
+            if (boarAudioSource != null && !boarAudioSource.isPlaying) boarAudioSource.Play();
 
             Debug.Log("<color=cyan>[Babi Hutan Respawn] Babi hutan telah muncul kembali di sarang.</color>");
         }
@@ -496,6 +501,7 @@ namespace Jejak.Gameplay1
 
             var rend = GetComponentInChildren<Renderer>();
             if (rend != null) rend.enabled = true;
+            if (boarAudioSource != null && !boarAudioSource.isPlaying) boarAudioSource.Play();
         }
 
         private void OnGUI()

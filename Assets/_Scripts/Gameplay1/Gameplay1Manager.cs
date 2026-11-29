@@ -284,6 +284,7 @@ namespace Jejak.Gameplay1
             if (mcCurrentHP <= 0)
             {
                 mcCurrentHP = 0;
+                AudioManager.GetOrCreate().PlayDeath(playerObject != null ? playerObject.transform.position : (Vector3?)null);
                 StartCoroutine(MCDeathResetRoutine());
             }
         }

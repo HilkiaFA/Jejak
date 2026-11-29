@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Jejak.Core;
 using Jejak.Gameplay3;
 
@@ -106,7 +107,17 @@ namespace Jejak.Gameplay2
                 Vector3 diff = playerTransform.position - checkpointTransform.position;
                 diff.y = 0f;
 
-                isPlayerInCheckpoint = (diff.magnitude <= 3.5f);
+                isPlayerInCheckpoint = (diff.magnitude <= 5.0f);
+            }
+
+            if (currentWood >= targetWood && isPlayerInCheckpoint && currentPhase != G2Phase.Finished)
+            {
+                var kb = Keyboard.current;
+                bool submitPressed = (kb != null && kb.eKey.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.E);
+                if (submitPressed)
+                {
+                    SubmitWoodAndBuildBridge();
+                }
             }
         }
 
@@ -254,6 +265,7 @@ namespace Jejak.Gameplay2
             if (mcCurrentHP <= 0)
             {
                 mcCurrentHP = 0;
+                AudioManager.GetOrCreate().PlayDeath(playerTransform != null ? playerTransform.position : (Vector3?)null);
                 StartCoroutine(MCDeathRoutine());
             }
         }
@@ -314,6 +326,7 @@ namespace Jejak.Gameplay2
 
         public void SubmitWoodAndBuildBridge()
         {
+            if (currentPhase == G2Phase.Finished) return;
             currentPhase = G2Phase.Finished;
             Debug.Log("<color=green>[Gameplay 2 SELESAI] Jembatan berhasil dibangun dengan gotong royong!</color>");
 
@@ -324,7 +337,7 @@ namespace Jejak.Gameplay2
 
             if (Gameplay2HUD.Instance != null)
             {
-                Gameplay2HUD.Instance.ShowBanner("GAMEPLAY 2 SELESAI!\nJembatan Berhasil Dibangun Bersama Warga & Mahasiswa!", 5f);
+                Gameplay2HUD.Instance.ShowBanner("GAMEPLAY 2 SELESAI!\nJembatan Berhasil Dibangun Bersama Warga & Mahasiswa!", 3f);
             }
 
             StartCoroutine(TransitionToGameplay3Routine());
@@ -332,31 +345,28 @@ namespace Jejak.Gameplay2
 
         private IEnumerator TransitionToGameplay3Routine()
         {
-            yield return new WaitForSeconds(4.5f);
+            yield return new WaitForSeconds(0.2f);
 
-            GameObject gp2Group = GameObject.Find("Gameplay2_Group");
-            GameObject gp3Group = GameObject.Find("Gameplay3_Group");
-
-            if (gp3Group != null)
+            if (CutsceneVideoManager.Instance != null)
             {
-                if (gp2Group != null) gp2Group.SetActive(false);
-                gp3Group.SetActive(true);
-
-                var gp3Manager = gp3Group.GetComponentInChildren<Gameplay3Manager>();
-                if (gp3Manager != null)
-                {
-                    gp3Manager.StartGameplay3(currentSeedlings);
-                }
+                CutsceneVideoManager.Instance.StartGameplay3Transition(currentSeedlings);
             }
             else
             {
                 var gp3Manager = Object.FindFirstObjectByType<Gameplay3Manager>(FindObjectsInactive.Include);
                 if (gp3Manager != null)
                 {
-                    if (gp2Group != null) gp2Group.SetActive(false);
+                    if (gp3Manager.transform.parent != null)
+                    {
+                        gp3Manager.transform.parent.gameObject.SetActive(true);
+                    }
                     gp3Manager.gameObject.SetActive(true);
                     gp3Manager.StartGameplay3(currentSeedlings);
                 }
+
+                GameObject gp2Group = GameObject.Find("Gameplay2_Group");
+                if (gp2Group != null) gp2Group.SetActive(false);
+                else gameObject.SetActive(false);
             }
         }
     }

@@ -14,7 +14,6 @@ namespace Jejak.Gameplay3
         private float bannerTimer = 0f;
 
         private bool isEnding = false;
-        private float endingFadeAlpha = 0f;
 
         private void Awake()
         {
@@ -34,43 +33,33 @@ namespace Jejak.Gameplay3
             {
                 redBorderAlpha = Mathf.MoveTowards(redBorderAlpha, 0f, 1.5f * Time.deltaTime);
             }
-
-            if (isEnding)
-            {
-                endingFadeAlpha = Mathf.MoveTowards(endingFadeAlpha, 1f, 0.4f * Time.deltaTime);
-
-                var kb = Keyboard.current;
-                bool restartPressed = (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
-                    || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return);
-
-                if (restartPressed && endingFadeAlpha >= 0.95f)
-                {
-                    SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-                }
-            }
         }
 
         public void ShowBanner(string msg, float duration = 3.5f)
         {
+            if (isEnding) return;
             bannerMessage = msg;
             bannerTimer = duration;
         }
 
         public void TriggerHitFlash()
         {
+            if (isEnding) return;
             redBorderAlpha = 0.8f;
         }
 
         public void TriggerEnding()
         {
             isEnding = true;
-            ShowBanner("SELURUH BIBIT BERHASIL DITANAM!", 6f);
+            bannerMessage = "";
+            Jejak.Core.SceneTransitionManager.GetOrCreate().TransitionToFutureScene(1.3f);
         }
 
         private void OnGUI()
         {
             if (Gameplay3Manager.Instance == null) return;
             if (!Gameplay3Manager.Instance.gameObject.activeInHierarchy) return;
+            if (isEnding) return;
 
             if (redBorderAlpha > 0.05f)
             {
@@ -84,12 +73,10 @@ namespace Jejak.Gameplay3
                 GUI.color = oldC;
             }
 
-            if (!isEnding)
-            {
-                DrawMainHUD();
-            }
+            DrawMainHUD();
+            DrawPlantingPrompt();
 
-            if (!string.IsNullOrEmpty(bannerMessage) && !isEnding)
+            if (!string.IsNullOrEmpty(bannerMessage))
             {
                 GUIStyle bStyle = new GUIStyle(GUI.skin.box);
                 bStyle.fontSize = 15;
@@ -100,11 +87,61 @@ namespace Jejak.Gameplay3
                 GUI.Box(new Rect(Screen.width / 2 - 320, 25, 640, 65), bannerMessage, bStyle);
                 GUI.color = Color.white;
             }
+        }
 
-            if (isEnding)
+        private void DrawPlantingPrompt()
+        {
+            if (Gameplay3Manager.Instance == null) return;
+            if (!Gameplay3Manager.Instance.CanPlant()) return;
+
+            Transform p = Gameplay3Manager.Instance.playerTransform;
+            if (p == null) return;
+
+            Vector3 playerPos = p.position;
+            bool isInside = Gameplay3Manager.Instance.IsInsidePlantingArea(playerPos);
+            float closestDist = Gameplay3Manager.Instance.GetClosestPlantedTreeDistance(playerPos);
+            float minDist = Gameplay3Manager.Instance.MinTreeDistance;
+            bool isPlanting = Gameplay3Manager.Instance.IsPlantingInProgress;
+
+            string promptText;
+            Color boxColor;
+
+            if (isPlanting)
             {
-                DrawEndingScreen();
+                promptText = "Sedang Menanam Bibit Pohon...";
+                boxColor = new Color(0.2f, 0.9f, 0.4f, 0.95f);
             }
+            else if (!isInside)
+            {
+                promptText = "Cari Area Penanaman Hutan untuk Menanam";
+                boxColor = new Color(0.6f, 0.7f, 0.8f, 0.85f);
+            }
+            else if (closestDist < minDist)
+            {
+                promptText = $"[Terlalu Dekat] Beri jarak minimal {minDist:F0}m (Saat ini: {closestDist:F1}m)";
+                boxColor = new Color(0.9f, 0.65f, 0.2f, 0.85f);
+            }
+            else
+            {
+                promptText = "[Tekan E] Tanam Bibit di Sini";
+                boxColor = new Color(0.2f, 0.85f, 0.3f, 0.9f);
+            }
+
+            GUIStyle style = new GUIStyle(GUI.skin.box);
+            style.fontSize = 14;
+            style.fontStyle = FontStyle.Bold;
+            style.alignment = TextAnchor.MiddleCenter;
+            style.normal.textColor = Color.white;
+
+            float bw = 440;
+            float bh = 42;
+            float bx = Screen.width / 2 - bw / 2;
+            float by = Screen.height - 110;
+
+            Color oldC = GUI.color;
+            GUI.color = boxColor;
+            GUI.Box(new Rect(bx, by, bw, bh), promptText, style);
+            GUI.color = oldC;
         }
 
         private void DrawMainHUD()
@@ -151,52 +188,6 @@ namespace Jejak.Gameplay3
                 GUI.color = Color.white;
             }
             GUILayout.EndArea();
-        }
-
-        private void DrawEndingScreen()
-        {
-            Color oldC = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, endingFadeAlpha);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = oldC;
-
-            if (endingFadeAlpha > 0.4f)
-            {
-                GUIStyle titleStyle = new GUIStyle(GUI.skin.label);
-                titleStyle.fontSize = 38;
-                titleStyle.fontStyle = FontStyle.Bold;
-                titleStyle.alignment = TextAnchor.MiddleCenter;
-                titleStyle.normal.textColor = Color.black;
-
-                GUIStyle subStyle = new GUIStyle(GUI.skin.label);
-                subStyle.fontSize = 20;
-                subStyle.fontStyle = FontStyle.Italic;
-                subStyle.alignment = TextAnchor.MiddleCenter;
-                subStyle.normal.textColor = new Color(0.2f, 0.4f, 0.2f);
-
-                GUIStyle storyStyle = new GUIStyle(GUI.skin.label);
-                storyStyle.fontSize = 15;
-                storyStyle.alignment = TextAnchor.MiddleCenter;
-                storyStyle.normal.textColor = Color.black;
-
-                float midX = Screen.width / 2;
-                float midY = Screen.height / 2;
-
-                GUI.Label(new Rect(midX - 300, midY - 140, 600, 60), "JEJAK", titleStyle);
-                GUI.Label(new Rect(midX - 350, midY - 80, 700, 40), "\"Setiap Langkah Meninggalkan Jejak\"", subStyle);
-
-                string narrative = "Melalui gotong royong dan pelestarian alam, hutan kembali hijau subur.\nSungai mengalir jernih, dan jembatan masa depan berdiri kokoh.\n\nTHE END";
-                GUI.Label(new Rect(midX - 350, midY - 20, 700, 100), narrative, storyStyle);
-
-                if (endingFadeAlpha >= 0.95f)
-                {
-                    GUIStyle hintStyle = new GUIStyle(GUI.skin.label);
-                    hintStyle.fontSize = 13;
-                    hintStyle.alignment = TextAnchor.MiddleCenter;
-                    hintStyle.normal.textColor = Color.gray;
-                    GUI.Label(new Rect(midX - 250, midY + 110, 500, 30), "[Tekan SPASI / ENTER untuk Mengulang]", hintStyle);
-                }
-            }
         }
     }
 }

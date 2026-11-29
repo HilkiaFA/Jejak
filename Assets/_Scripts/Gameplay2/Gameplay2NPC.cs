@@ -1,4 +1,5 @@
 using UnityEngine;
+using Jejak.Core;
 
 namespace Jejak.Gameplay2
 {
@@ -137,6 +138,7 @@ namespace Jejak.Gameplay2
             isDead = true;
             isRecruited = false;
             currentHP = 0;
+            AudioManager.GetOrCreate().PlayDeath(transform.position);
             Debug.Log($"<color=red>[NPC Mati] {npcName} tewas diseruduk babi hutan!</color>");
 
             if (Gameplay2HUD.Instance != null)

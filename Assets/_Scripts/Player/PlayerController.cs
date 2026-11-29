@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Jejak.Environment;
+using Jejak.Core;
 
 namespace Jejak.Player
 {
@@ -35,6 +36,8 @@ namespace Jejak.Player
         private Camera mainCamera;
         private Vector3 spawnPosition;
         private float rotationX = 0f;
+        private AudioSource sprintAudioSource;
+        private bool wasAirborne = false;
 
         private bool isInWater = false;
         private float currentWaterSurfaceY = 4.1f;
@@ -64,6 +67,7 @@ namespace Jejak.Player
                 velocity.x = 0f;
                 velocity.z = 0f;
                 currentMoveVelocity = Vector3.zero;
+                UpdateSprintAudio(false);
             }
             else
             {
@@ -137,6 +141,16 @@ namespace Jejak.Player
                     cameraTransform = mainCamera.transform;
                 }
             }
+
+            sprintAudioSource = gameObject.AddComponent<AudioSource>();
+            sprintAudioSource.playOnAwake = false;
+            sprintAudioSource.loop = true;
+            sprintAudioSource.spatialBlend = 0f;
+            sprintAudioSource.volume = 0.8f;
+            if (AudioManager.GetOrCreate() != null)
+            {
+                sprintAudioSource.clip = AudioManager.Instance.sprintClip;
+            }
         }
 
         private void Start()
@@ -187,6 +201,36 @@ namespace Jejak.Player
         {
             velocity = Vector3.zero;
             currentMoveVelocity = Vector3.zero;
+            UpdateSprintAudio(false);
+        }
+
+        private void OnDisable()
+        {
+            UpdateSprintAudio(false);
+        }
+
+        private void UpdateSprintAudio(bool isSprintingNow)
+        {
+            if (sprintAudioSource == null) return;
+            if (sprintAudioSource.clip == null && AudioManager.GetOrCreate() != null)
+            {
+                sprintAudioSource.clip = AudioManager.Instance.sprintClip;
+            }
+
+            if (isSprintingNow && sprintAudioSource.clip != null)
+            {
+                if (!sprintAudioSource.isPlaying)
+                {
+                    sprintAudioSource.Play();
+                }
+            }
+            else
+            {
+                if (sprintAudioSource.isPlaying)
+                {
+                    sprintAudioSource.Stop();
+                }
+            }
         }
 
         private void Update()
@@ -356,6 +400,7 @@ namespace Jejak.Player
         {
             if (isInDialogue || isPlantingAction)
             {
+                UpdateSprintAudio(false);
                 if (characterController.isGrounded && velocity.y < 0)
                 {
                     velocity.y = -2.0f;
@@ -397,6 +442,9 @@ namespace Jejak.Player
 
             bool hasMovementInput = (Mathf.Abs(moveX) > 0.05f || Mathf.Abs(moveZ) > 0.05f);
 
+            bool isActuallySprinting = isSprinting && hasMovementInput && characterController.isGrounded && !isInWater && !isInDialogue && !isPlantingAction;
+            UpdateSprintAudio(isActuallySprinting);
+
             Vector3 targetMove = Vector3.zero;
             if (hasMovementInput)
             {
@@ -410,6 +458,12 @@ namespace Jejak.Player
 
             if (characterController.isGrounded)
             {
+                if (wasAirborne && velocity.y < -1.0f)
+                {
+                    AudioManager.GetOrCreate().PlayJumpLand(transform.position);
+                    wasAirborne = false;
+                }
+
                 if (velocity.y < 0)
                 {
                     velocity.y = -2.0f;
@@ -418,10 +472,12 @@ namespace Jejak.Player
                 if (jumpPressed)
                 {
                     velocity.y = Mathf.Sqrt(jumpPower * -2f * gravity);
+                    wasAirborne = true;
                 }
             }
             else
             {
+                wasAirborne = true;
                 if (velocity.y < 0)
                 {
                     velocity.y += gravity * fallMultiplier * Time.deltaTime;
@@ -439,6 +495,7 @@ namespace Jejak.Player
 
         private void HandleSwimmingMovement()
         {
+            UpdateSprintAudio(false);
             if (isInDialogue) return;
 
             float moveX = 0f;
@@ -577,6 +634,12 @@ namespace Jejak.Player
 
             if (characterController.isGrounded)
             {
+                if (wasAirborne && velocity.y < -1.0f)
+                {
+                    AudioManager.GetOrCreate().PlayJumpLand(transform.position);
+                    wasAirborne = false;
+                }
+
                 if (velocity.y < 0)
                 {
                     velocity.y = -2.0f;
@@ -585,10 +648,12 @@ namespace Jejak.Player
                 if (jumpPressed)
                 {
                     velocity.y = Mathf.Sqrt(jumpPower * -2f * gravity);
+                    wasAirborne = true;
                 }
             }
             else
             {
+                wasAirborne = true;
                 if (velocity.y < 0)
                 {
                     velocity.y += gravity * fallMultiplier * Time.deltaTime;

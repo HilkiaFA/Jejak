@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Jejak.Player;
+using Jejak.Core;
 
 namespace Jejak.Gameplay2
 {
@@ -58,10 +59,76 @@ namespace Jejak.Gameplay2
 
         private void Awake()
         {
+            NormalizeTreeScale();
             startPosition = transform.position;
             startRotation = transform.rotation;
             startScale = transform.localScale;
             if (startScale == Vector3.zero) startScale = Vector3.one;
+        }
+
+        private void NormalizeTreeScale()
+        {
+            Renderer rend = GetComponentInChildren<Renderer>();
+            float currentHeight = 0f;
+            if (rend != null)
+            {
+                currentHeight = rend.bounds.size.y;
+            }
+
+            float targetHeight = GetTargetHeightForTree(treeType);
+
+            if (currentHeight > 0.05f && currentHeight < 6.5f)
+            {
+                float factor = targetHeight / currentHeight;
+                transform.localScale = transform.localScale * factor;
+            }
+            else if (Mathf.Abs(transform.lossyScale.y) < 3.5f)
+            {
+                float currentY = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
+                float factor = targetHeight / currentY;
+                transform.localScale = transform.localScale * factor;
+            }
+
+            if (interactDistance < 3.2f)
+            {
+                interactDistance = 3.2f;
+            }
+
+            Terrain terrain = Terrain.activeTerrain;
+            if (terrain == null) terrain = Object.FindFirstObjectByType<Terrain>();
+
+            if (terrain != null && rend != null)
+            {
+                float terrainY = terrain.SampleHeight(transform.position) + terrain.transform.position.y;
+                if (rend.bounds.min.y < terrainY)
+                {
+                    float deltaY = terrainY - rend.bounds.min.y;
+                    transform.position += Vector3.up * deltaY;
+                }
+            }
+        }
+
+        private float GetTargetHeightForTree(TreeType type)
+        {
+            switch (type)
+            {
+                case TreeType.Beringin:
+                    return 12.0f;
+                case TreeType.Ulin:
+                    return 11.5f;
+                case TreeType.Merbau:
+                    return 11.0f;
+                case TreeType.Jati:
+                    return 10.5f;
+                case TreeType.Mahoni:
+                    return 10.0f;
+                case TreeType.Gaharu:
+                    return 10.0f;
+                case TreeType.Bambu:
+                    return 9.0f;
+                default:
+                    return 10.5f;
+            }
         }
 
         private void ApplyTreeTypeDefaults()
@@ -132,12 +199,13 @@ namespace Jejak.Gameplay2
             ApplyTreeTypeDefaults();
             if (startScale == Vector3.zero)
             {
+                NormalizeTreeScale();
                 startPosition = transform.position;
                 startRotation = transform.rotation;
                 startScale = transform.localScale;
                 if (startScale == Vector3.zero) startScale = Vector3.one;
             }
-            ResetTree();
+            ResetTree(false);
 
             GameObject p = GameObject.FindGameObjectWithTag("Player");
             if (p != null) playerTransform = p.transform;
@@ -152,7 +220,7 @@ namespace Jejak.Gameplay2
                     respawnTimer -= Time.deltaTime;
                     if (respawnTimer <= 0f)
                     {
-                        ResetTree();
+                        ResetTree(true);
                     }
                 }
                 return;
@@ -196,6 +264,7 @@ namespace Jejak.Gameplay2
         private void HitTree()
         {
             lastHitTime = Time.time;
+            AudioManager.GetOrCreate().PlayChopWood(transform.position);
 
             if (category == TreeCategory.Protected)
             {
@@ -286,7 +355,7 @@ namespace Jejak.Gameplay2
 
             yield return new WaitForSeconds(respawnCooldown);
 
-            ResetTree();
+            ResetTree(true);
         }
 
         private void SetTreeVisualsActive(bool active)
@@ -304,7 +373,7 @@ namespace Jejak.Gameplay2
             }
         }
 
-        public void ResetTree()
+        public void ResetTree(bool playGrowAnimation = false)
         {
             if (respawnRoutine != null)
             {
@@ -331,7 +400,11 @@ namespace Jejak.Gameplay2
 
             SetTreeVisualsActive(true);
 
-            StartCoroutine(GrowAnimationRoutine());
+            if (playGrowAnimation)
+            {
+                StartCoroutine(GrowAnimationRoutine());
+            }
+
             Debug.Log($"<color=cyan>[Pohon Respawn] {treeName} telah tumbuh kembali!</color>");
         }
 

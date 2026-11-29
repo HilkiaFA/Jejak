@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Jejak.Player;
+using Jejak.Core;
 
 namespace Jejak.Gameplay1
 {
@@ -27,6 +28,7 @@ namespace Jejak.Gameplay1
 
         [Header("Respawn Settings")]
         [SerializeField] private float respawnCooldown = 15.0f;
+        [SerializeField] private float treeScaleMultiplier = 1.30f;
 
         [Header("Visuals")]
         [SerializeField] private GameObject treeModel;
@@ -56,15 +58,50 @@ namespace Jejak.Gameplay1
         {
             initialPosition = transform.position;
             initialRotation = transform.rotation;
+
+            Vector3 currentScale = transform.localScale;
+            if (currentScale == Vector3.zero) currentScale = Vector3.one;
+
+            if (currentScale.x <= 1.25f)
+            {
+                float multiplier = GetScaleMultiplierForSpecies(species);
+                currentScale = new Vector3(currentScale.x * multiplier, currentScale.y * multiplier, currentScale.z * multiplier);
+                transform.localScale = currentScale;
+            }
+
             initialScale = transform.localScale;
-            if (initialScale == Vector3.zero) initialScale = Vector3.one;
+            if (interactDistance < 2.8f) interactDistance = 2.8f;
+
             ConfigureSpeciesStats();
+        }
+
+        private float GetScaleMultiplierForSpecies(TreeSpecies sp)
+        {
+            switch (sp)
+            {
+                case TreeSpecies.Beringin:
+                    return 1.45f;
+                case TreeSpecies.Ulin:
+                    return 1.40f;
+                case TreeSpecies.Merbau:
+                    return 1.35f;
+                case TreeSpecies.Jati:
+                    return 1.30f;
+                case TreeSpecies.Mahoni:
+                    return 1.25f;
+                case TreeSpecies.Gaharu:
+                    return 1.25f;
+                case TreeSpecies.Bambu:
+                    return 1.20f;
+                default:
+                    return treeScaleMultiplier > 0f ? treeScaleMultiplier : 1.30f;
+            }
         }
 
         private void Start()
         {
             FindPlayer();
-            ResetTree();
+            ResetTree(false);
         }
 
         private void ConfigureSpeciesStats()
@@ -128,7 +165,7 @@ namespace Jejak.Gameplay1
                     respawnTimer -= Time.deltaTime;
                     if (respawnTimer <= 0f)
                     {
-                        ResetTree();
+                        ResetTree(true);
                     }
                 }
                 return;
@@ -174,6 +211,8 @@ namespace Jejak.Gameplay1
             currentChops++;
             currentHP -= 20;
             if (currentHP < 0) currentHP = 0;
+
+            AudioManager.GetOrCreate().PlayChopWood(transform.position);
 
             StartCoroutine(ShakeTreeRoutine());
 
@@ -240,7 +279,7 @@ namespace Jejak.Gameplay1
 
             yield return new WaitForSeconds(respawnCooldown);
 
-            ResetTree();
+            ResetTree(true);
         }
 
         private void SetVisualsActive(bool active)
@@ -270,7 +309,7 @@ namespace Jejak.Gameplay1
             }
         }
 
-        public void ResetTree()
+        public void ResetTree(bool playGrowAnimation = false)
         {
             if (respawnRoutine != null)
             {
@@ -289,7 +328,11 @@ namespace Jejak.Gameplay1
 
             SetVisualsActive(true);
 
-            StartCoroutine(GrowAnimationRoutine());
+            if (playGrowAnimation)
+            {
+                StartCoroutine(GrowAnimationRoutine());
+            }
+
             Debug.Log($"<color=cyan>[Pohon Respawn] {species} ({gameObject.name}) telah tumbuh kembali!</color>");
         }
 

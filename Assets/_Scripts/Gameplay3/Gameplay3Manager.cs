@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Jejak.Core;
 
 namespace Jejak.Gameplay3
 {
@@ -520,6 +521,7 @@ namespace Jejak.Gameplay3
             if (mcCurrentHP <= 0)
             {
                 mcCurrentHP = 0;
+                AudioManager.GetOrCreate().PlayDeath(playerTransform != null ? playerTransform.position : (Vector3?)null);
                 StartCoroutine(MCDeathRoutine());
             }
         }

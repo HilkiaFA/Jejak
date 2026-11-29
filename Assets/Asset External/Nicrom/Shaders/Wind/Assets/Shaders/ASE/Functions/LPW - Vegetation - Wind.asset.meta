@@ -11,6 +11,6 @@ AssetOrigin:
   productId: 182586
   packageName: Low Poly Wind
   packageVersion: 1.4.0
-  assetPath: Assets/Nicrom/Shaders/Wind/Assets/Shaders/ASE/Functions/LPW - Vegetation
-    - Wind.asset
+  assetPath: Assets/Asset External/Nicrom/Shaders/Wind/Assets/Shaders/ASE/Functions/LPW
+    - Vegetation - Wind.asset
   uploadId: 859548

@@ -4,7 +4,7 @@
 PlayerSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 28
-  productGUID: b673dec299f7f824cac93c9ecb374b5f
+  productGUID: 1ec90409c2ee4724d8205c17f5cd2045
   AndroidProfiler: 0
   AndroidFilterTouchesWhenObscured: 0
   AndroidEnableSustainedPerformanceMode: 0
@@ -878,7 +878,7 @@ PlayerSettings:
   cloudProjectId: e87eee20-358a-4879-a58b-04fbb2ae0c44
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames: []
-  projectName: 
+  projectName: JEJAK
   organizationId: hilkia
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 1

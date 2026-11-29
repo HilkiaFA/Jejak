@@ -19,7 +19,7 @@ namespace Jejak.Gameplay1
         {
             if (other.CompareTag("Player"))
             {
-                if (Gameplay1Manager.Instance != null)
+                if (Gameplay1Manager.Instance != null && Gameplay1Manager.Instance.gameObject.activeInHierarchy)
                 {
                     switch (zoneType)
                     {
@@ -34,7 +34,7 @@ namespace Jejak.Gameplay1
                     }
                 }
 
-                if (Gameplay2Manager.Instance != null && zoneType == ZoneType.Checkpoint)
+                if (Gameplay2Manager.Instance != null && Gameplay2Manager.Instance.gameObject.activeInHierarchy && zoneType == ZoneType.Checkpoint)
                 {
                     Gameplay2Manager.Instance.isPlayerInCheckpoint = true;
                 }
@@ -45,7 +45,7 @@ namespace Jejak.Gameplay1
         {
             if (other.CompareTag("Player"))
             {
-                if (Gameplay1Manager.Instance != null)
+                if (Gameplay1Manager.Instance != null && Gameplay1Manager.Instance.gameObject.activeInHierarchy)
                 {
                     switch (zoneType)
                     {
@@ -58,7 +58,7 @@ namespace Jejak.Gameplay1
                     }
                 }
 
-                if (Gameplay2Manager.Instance != null && zoneType == ZoneType.Checkpoint)
+                if (Gameplay2Manager.Instance != null && Gameplay2Manager.Instance.gameObject.activeInHierarchy && zoneType == ZoneType.Checkpoint)
                 {
                     Gameplay2Manager.Instance.isPlayerInCheckpoint = false;
                 }

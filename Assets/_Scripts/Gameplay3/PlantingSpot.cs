@@ -139,6 +139,8 @@ namespace Jejak.Gameplay3
 
         private void OnGUI()
         {
+            if (Gameplay3Manager.Instance != null && Gameplay3Manager.Instance.HasActivePlantingZone) return;
+
             if (isPlayerNearby && !isPlanted)
             {
                 Vector3 screenPos = Camera.main != null ? Camera.main.WorldToScreenPoint(transform.position + Vector3.up * 1.5f) : Vector3.zero;

@@ -46,6 +46,14 @@ namespace Jejak.Player
         private bool isInDialogue = false;
         public bool IsInDialogue => isInDialogue;
 
+        private bool isPlantingAction = false;
+        private float cameraPlantingOffsetY = 0f;
+        private float cameraPlantingPitchOffset = 0f;
+        private float cameraPlantingShakeX = 0f;
+        private float cameraPlantingShakeY = 0f;
+
+        public bool IsPlantingAction => isPlantingAction;
+
         public void SetDialogueMode(bool active)
         {
             isInDialogue = active;
@@ -99,6 +107,7 @@ namespace Jejak.Player
             CapsuleCollider cap = GetComponent<CapsuleCollider>();
             if (cap != null)
             {
+                cap.enabled = false;
                 Destroy(cap);
             }
 
@@ -239,9 +248,18 @@ namespace Jejak.Player
             CheckTriggerWater(other);
         }
 
+        private bool IsWaterCollider(Collider other)
+        {
+            if (other == null) return false;
+            if (other.GetComponent<WaterZone>() != null) return true;
+            string n = other.name.ToLower();
+            if (n.Contains("sungai") || n.Contains("water") || n.Contains("curug")) return true;
+            return false;
+        }
+
         private void OnTriggerExit(Collider other)
         {
-            if (other.GetComponent<WaterZone>() != null || other.CompareTag("Water") || other.name.ToLower().Contains("sungai"))
+            if (IsWaterCollider(other))
             {
                 if (transform.position.y > currentWaterSurfaceY - 0.2f)
                 {
@@ -252,7 +270,7 @@ namespace Jejak.Player
 
         private void CheckTriggerWater(Collider other)
         {
-            if (other.GetComponent<WaterZone>() != null || other.CompareTag("Water") || other.name.ToLower().Contains("sungai"))
+            if (IsWaterCollider(other))
             {
                 isInWater = true;
                 var wz = other.GetComponent<WaterZone>();
@@ -268,10 +286,10 @@ namespace Jejak.Player
         {
             if (cameraTransform != null)
             {
-                if (Mathf.Abs(cameraTransform.localPosition.y - eyeHeight) > 0.001f)
-                {
-                    cameraTransform.localPosition = new Vector3(cameraTransform.localPosition.x, eyeHeight, cameraTransform.localPosition.z);
-                }
+                float parentOffsetY = (cameraTransform.parent != null && cameraTransform.parent != transform) ? cameraTransform.parent.localPosition.y : 0f;
+                float targetY = eyeHeight - parentOffsetY + cameraPlantingOffsetY + cameraPlantingShakeY;
+                float targetX = cameraPlantingShakeX;
+                cameraTransform.localPosition = new Vector3(targetX, targetY, cameraTransform.localPosition.z);
             }
         }
 
@@ -317,12 +335,18 @@ namespace Jejak.Player
                 mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity;
             }
 
+            if (isPlantingAction)
+            {
+                mouseX *= 0.1f;
+                mouseY *= 0.1f;
+            }
+
             rotationX -= mouseY;
             rotationX = Mathf.Clamp(rotationX, -lookXLimit, lookXLimit);
 
             if (cameraTransform != null)
             {
-                cameraTransform.localRotation = Quaternion.Euler(rotationX, 0f, 0f);
+                cameraTransform.localRotation = Quaternion.Euler(rotationX + cameraPlantingPitchOffset, 0f, 0f);
             }
 
             transform.Rotate(Vector3.up * mouseX);
@@ -330,7 +354,7 @@ namespace Jejak.Player
 
         private void HandleFirstPersonMovement()
         {
-            if (isInDialogue)
+            if (isInDialogue || isPlantingAction)
             {
                 if (characterController.isGrounded && velocity.y < 0)
                 {
@@ -603,6 +627,72 @@ namespace Jejak.Player
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
+            }
+        }
+
+        public void PlayPlantingAnimation(System.Action onSprout = null, System.Action onComplete = null)
+        {
+            StartCoroutine(PlantingAnimationRoutine(onSprout, onComplete));
+        }
+
+        private System.Collections.IEnumerator PlantingAnimationRoutine(System.Action onSprout, System.Action onComplete)
+        {
+            isPlantingAction = true;
+            velocity = Vector3.zero;
+            currentMoveVelocity = Vector3.zero;
+
+            float bendDuration = 0.35f;
+            float elapsed = 0f;
+
+            while (elapsed < bendDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / bendDuration);
+                float ease = Mathf.SmoothStep(0f, 1f, t);
+                cameraPlantingOffsetY = Mathf.Lerp(0f, -0.85f, ease);
+                cameraPlantingPitchOffset = Mathf.Lerp(0f, 32f, ease);
+                yield return null;
+            }
+
+            float patDuration = 0.45f;
+            float patElapsed = 0f;
+            while (patElapsed < patDuration)
+            {
+                patElapsed += Time.deltaTime;
+                float shakeIntensity = 0.035f * (1f - (patElapsed / patDuration));
+                cameraPlantingShakeX = Mathf.Sin(patElapsed * 35f) * shakeIntensity;
+                cameraPlantingShakeY = Mathf.Cos(patElapsed * 40f) * shakeIntensity * 0.7f;
+                cameraPlantingPitchOffset = 32f + Mathf.Sin(patElapsed * 30f) * 2.5f;
+                yield return null;
+            }
+
+            cameraPlantingShakeX = 0f;
+            cameraPlantingShakeY = 0f;
+
+            if (onSprout != null)
+            {
+                onSprout.Invoke();
+            }
+
+            float riseDuration = 0.35f;
+            float riseElapsed = 0f;
+            while (riseElapsed < riseDuration)
+            {
+                riseElapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(riseElapsed / riseDuration);
+                float ease = Mathf.SmoothStep(0f, 1f, t);
+                cameraPlantingOffsetY = Mathf.Lerp(-0.85f, 0f, ease);
+                cameraPlantingPitchOffset = Mathf.Lerp(32f, 0f, ease);
+                yield return null;
+            }
+
+            cameraPlantingOffsetY = 0f;
+            cameraPlantingPitchOffset = 0f;
+            isPlantingAction = false;
+
+            if (onComplete != null)
+            {
+                onComplete.Invoke();
             }
         }
 

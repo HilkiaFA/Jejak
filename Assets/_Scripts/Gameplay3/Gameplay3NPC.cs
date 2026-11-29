@@ -32,6 +32,12 @@ namespace Jejak.Gameplay3
         private Quaternion spawnRotation;
         private Terrain cachedTerrain;
 
+        private void Awake()
+        {
+            spawnPosition = transform.position;
+            spawnRotation = transform.rotation;
+        }
+
         private void Start()
         {
             if (npcType == G3NPCType.Warga)

@@ -32,6 +32,12 @@ namespace Jejak.Gameplay3
         private static Gameplay3Boar[] allBoarsCache;
         private static float lastBoarCacheTime = -1f;
 
+        private void Awake()
+        {
+            startSpawnPos = transform.position;
+            boarIndex = transform.GetSiblingIndex();
+        }
+
         private void Start()
         {
             currentHP = maxHP;

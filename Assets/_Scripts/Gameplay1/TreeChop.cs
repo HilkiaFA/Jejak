@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Jejak.Player;
 
 namespace Jejak.Gameplay1
 {
@@ -24,6 +25,9 @@ namespace Jejak.Gameplay1
         [SerializeField] private float chopCooldown = 0.4f;
         [SerializeField] private float interactDistance = 2.5f;
 
+        [Header("Respawn Settings")]
+        [SerializeField] private float respawnCooldown = 15.0f;
+
         [Header("Visuals")]
         [SerializeField] private GameObject treeModel;
         [SerializeField] private GameObject stumpModel;
@@ -39,6 +43,9 @@ namespace Jejak.Gameplay1
         private Transform playerTransform;
         private Vector3 initialPosition;
         private Quaternion initialRotation;
+        private Vector3 initialScale;
+        private Coroutine respawnRoutine;
+        private float respawnTimer = 0f;
 
         public TreeSpecies Species => species;
         public int CurrentHP => currentHP;
@@ -49,6 +56,8 @@ namespace Jejak.Gameplay1
         {
             initialPosition = transform.position;
             initialRotation = transform.rotation;
+            initialScale = transform.localScale;
+            if (initialScale == Vector3.zero) initialScale = Vector3.one;
             ConfigureSpeciesStats();
         }
 
@@ -112,7 +121,18 @@ namespace Jejak.Gameplay1
 
         private void Update()
         {
-            if (isFelled) return;
+            if (isFelled)
+            {
+                if (respawnTimer > 0f)
+                {
+                    respawnTimer -= Time.deltaTime;
+                    if (respawnTimer <= 0f)
+                    {
+                        ResetTree();
+                    }
+                }
+                return;
+            }
 
             if (playerTransform == null)
             {
@@ -128,6 +148,8 @@ namespace Jejak.Gameplay1
 
             if (isPlayerNearby)
             {
+                if (PlayerController.Instance != null && PlayerController.Instance.IsInDialogue) return;
+
                 var keyboard = Keyboard.current;
                 var mouse = Mouse.current;
 
@@ -184,17 +206,23 @@ namespace Jejak.Gameplay1
         private void FellTree()
         {
             isFelled = true;
-            Debug.Log($"<color=green>[Pohon Tumbang] {species} tumbang! Mendapatkan {woodReward} Balok.</color>");
+            isPlayerNearby = false;
+            respawnTimer = respawnCooldown;
+            Debug.Log($"<color=green>[Pohon Tumbang] {species} tumbang! Mendapatkan {woodReward} Balok. Akan muncul kembali dalam {respawnCooldown} detik.</color>");
 
             if (Gameplay1Manager.Instance != null)
             {
                 Gameplay1Manager.Instance.AddWood(woodReward);
             }
 
-            StartCoroutine(FallAnimationRoutine());
+            if (respawnRoutine != null)
+            {
+                StopCoroutine(respawnRoutine);
+            }
+            respawnRoutine = StartCoroutine(FallAndRespawnRoutine());
         }
 
-        private IEnumerator FallAnimationRoutine()
+        private IEnumerator FallAndRespawnRoutine()
         {
             float fallDuration = 1.0f;
             float elapsed = 0f;
@@ -208,27 +236,85 @@ namespace Jejak.Gameplay1
                 yield return null;
             }
 
-            if (treeModel != null) treeModel.SetActive(false);
-            if (stumpModel != null) stumpModel.SetActive(true);
+            SetVisualsActive(false);
 
-            var col = GetComponent<Collider>();
-            if (col != null) col.enabled = false;
+            yield return new WaitForSeconds(respawnCooldown);
+
+            ResetTree();
+        }
+
+        private void SetVisualsActive(bool active)
+        {
+            if (treeModel != null && treeModel != gameObject)
+            {
+                treeModel.SetActive(active);
+            }
+
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            foreach (var r in renderers)
+            {
+                if (stumpModel != null && r.transform.IsChildOf(stumpModel.transform)) continue;
+                r.enabled = active;
+            }
+
+            Collider[] colliders = GetComponentsInChildren<Collider>(true);
+            foreach (var c in colliders)
+            {
+                if (stumpModel != null && c.transform.IsChildOf(stumpModel.transform)) continue;
+                c.enabled = active;
+            }
+
+            if (stumpModel != null && stumpModel != gameObject)
+            {
+                stumpModel.SetActive(!active);
+            }
         }
 
         public void ResetTree()
         {
+            if (respawnRoutine != null)
+            {
+                StopCoroutine(respawnRoutine);
+                respawnRoutine = null;
+            }
+
             isFelled = false;
+            respawnTimer = 0f;
             currentChops = 0;
             ConfigureSpeciesStats();
 
             transform.position = initialPosition;
             transform.rotation = initialRotation;
+            transform.localScale = initialScale;
 
-            if (treeModel != null) treeModel.SetActive(true);
-            if (stumpModel != null) stumpModel.SetActive(false);
+            SetVisualsActive(true);
 
-            var col = GetComponent<Collider>();
-            if (col != null) col.enabled = true;
+            StartCoroutine(GrowAnimationRoutine());
+            Debug.Log($"<color=cyan>[Pohon Respawn] {species} ({gameObject.name}) telah tumbuh kembali!</color>");
+        }
+
+        private IEnumerator GrowAnimationRoutine()
+        {
+            float duration = 0.5f;
+            float elapsed = 0f;
+            Vector3 start = initialScale * 0.1f;
+
+            while (elapsed < duration)
+            {
+                transform.localScale = Vector3.Lerp(start, initialScale, elapsed / duration);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            transform.localScale = initialScale;
+        }
+
+        private void OnDisable()
+        {
+            if (respawnRoutine != null)
+            {
+                StopCoroutine(respawnRoutine);
+                respawnRoutine = null;
+            }
         }
 
         private void OnGUI()

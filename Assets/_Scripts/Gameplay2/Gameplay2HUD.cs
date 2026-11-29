@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Jejak.Player;
 
 namespace Jejak.Gameplay2
 {
@@ -41,13 +42,20 @@ namespace Jejak.Gameplay2
                 bool ePressed = (kb != null && kb.eKey.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.E);
                 if (ePressed)
                 {
-                    currentInteractingNPC = nearbyNPC;
+                    OpenDialogue(nearbyNPC);
                 }
             }
 
             if (currentInteractingNPC != null)
             {
                 var kb = Keyboard.current;
+                bool escPressed = (kb != null && kb.escapeKey.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.Escape);
+                if (escPressed)
+                {
+                    CloseDialogue();
+                    return;
+                }
+
                 bool opt1Pressed = (kb != null && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame))
                     || Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1);
                 bool opt2Pressed = (kb != null && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame))
@@ -74,6 +82,42 @@ namespace Jejak.Gameplay2
                 {
                     Gameplay2Manager.Instance.SubmitWoodAndBuildBridge();
                 }
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (currentInteractingNPC != null)
+            {
+                CloseDialogue();
+            }
+        }
+
+        public void OpenDialogue(Gameplay2NPC npc)
+        {
+            currentInteractingNPC = npc;
+            if (PlayerController.Instance != null)
+            {
+                PlayerController.Instance.SetDialogueMode(true);
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+        }
+
+        public void CloseDialogue()
+        {
+            currentInteractingNPC = null;
+            if (PlayerController.Instance != null)
+            {
+                PlayerController.Instance.SetDialogueMode(false);
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
             }
         }
 
@@ -106,9 +150,9 @@ namespace Jejak.Gameplay2
 
             if (currentInteractingNPC != null)
             {
-                if (Vector3.Distance(pt.position, currentInteractingNPC.transform.position) > 3.5f)
+                if (Vector3.Distance(pt.position, currentInteractingNPC.transform.position) > 4.0f || currentInteractingNPC.isDead)
                 {
-                    currentInteractingNPC = null;
+                    CloseDialogue();
                 }
             }
         }
@@ -141,7 +185,7 @@ namespace Jejak.Gameplay2
                     ShowBanner("Mahasiswa: \"Oke, Kak. Kalau butuh bantuan, panggil aku.\"", 3f);
                 }
             }
-            currentInteractingNPC = null;
+            CloseDialogue();
         }
 
         public void ShowBanner(string msg, float duration = 3.5f)
@@ -255,37 +299,67 @@ namespace Jejak.Gameplay2
                 dBox.fontSize = 14;
                 dBox.fontStyle = FontStyle.Bold;
 
-                GUILayout.BeginArea(new Rect(Screen.width / 2 - 280, Screen.height - 230, 560, 200), dBox);
-                GUILayout.Space(8);
+                float bw = 640;
+                float bh = 220;
+                float bx = Screen.width / 2 - bw / 2;
+                float by = Screen.height - bh - 30;
+
+                GUILayout.BeginArea(new Rect(bx, by, bw, bh), dBox);
+                GUILayout.Space(6);
+
+                GUIStyle nameStyle = new GUIStyle(GUI.skin.label);
+                nameStyle.fontSize = 15;
+                nameStyle.fontStyle = FontStyle.Bold;
+                nameStyle.normal.textColor = Color.yellow;
+
+                GUIStyle textStyle = new GUIStyle(GUI.skin.label);
+                textStyle.fontSize = 13;
+                textStyle.wordWrap = true;
+
+                GUIStyle btnStyle = new GUIStyle(GUI.skin.button);
+                btnStyle.fontSize = 13;
+                btnStyle.fontStyle = FontStyle.Bold;
+                btnStyle.wordWrap = true;
+                btnStyle.alignment = TextAnchor.MiddleLeft;
+                btnStyle.padding = new RectOffset(12, 12, 6, 6);
 
                 if (currentInteractingNPC.npcType == NPCType.Warga)
                 {
-                    GUILayout.Label("Warga Desa:");
-                    GUILayout.Label("\"Mau menebang pohon lagi, Nak? Hutan ini sudah banyak yang rusak.\"");
-                    GUILayout.Space(12);
-                    if (GUILayout.Button("1. [Ajak Kerja Sama] \"Bukan, Pak. Saya mau memperbaiki jembatan tanpa merusak hutan. Mau bantu?\"", GUILayout.Height(40)))
+                    GUILayout.Label("Warga Desa:", nameStyle);
+                    GUILayout.Label("\"Mau menebang pohon lagi, Nak? Hutan ini sudah banyak yang rusak.\"", textStyle);
+                    GUILayout.Space(8);
+                    if (GUILayout.Button("1. [Ajak Kerja Sama] \"Bukan, Pak. Saya mau memperbaiki jembatan tanpa merusak hutan. Mau bantu?\"", btnStyle, GUILayout.Height(44)))
                     {
                         SelectOption(1);
                     }
-                    if (GUILayout.Button("2. [Tidak Jadi] \"Tidak jadi, Pak. Saya jalan sendiri saja.\"", GUILayout.Height(36)))
+                    GUILayout.Space(4);
+                    if (GUILayout.Button("2. [Tidak Jadi] \"Tidak jadi, Pak. Saya jalan sendiri saja.\"", btnStyle, GUILayout.Height(36)))
                     {
                         SelectOption(2);
                     }
                 }
                 else
                 {
-                    GUILayout.Label("Mahasiswa:");
-                    GUILayout.Label("\"Kak, mau bangun jembatan? Aku bisa bantu nebang.\"");
-                    GUILayout.Space(12);
-                    if (GUILayout.Button("1. [Ajak Kerja Sama] \"Boleh. Tapi kita hanya tebang pohon yang diperbolehkan, ya.\"", GUILayout.Height(40)))
+                    GUILayout.Label("Mahasiswa:", nameStyle);
+                    GUILayout.Label("\"Kak, mau bangun jembatan? Aku bisa bantu nebang.\"", textStyle);
+                    GUILayout.Space(8);
+                    if (GUILayout.Button("1. [Ajak Kerja Sama] \"Boleh. Tapi kita hanya tebang pohon yang diperbolehkan, ya.\"", btnStyle, GUILayout.Height(44)))
                     {
                         SelectOption(1);
                     }
-                    if (GUILayout.Button("2. [Tidak Jadi] \"Tidak usah, aku bisa sendiri.\"", GUILayout.Height(36)))
+                    GUILayout.Space(4);
+                    if (GUILayout.Button("2. [Tidak Jadi] \"Tidak usah, aku bisa sendiri.\"", btnStyle, GUILayout.Height(36)))
                     {
                         SelectOption(2);
                     }
                 }
+
+                GUIStyle footerStyle = new GUIStyle(GUI.skin.label);
+                footerStyle.fontSize = 11;
+                footerStyle.normal.textColor = Color.gray;
+                footerStyle.alignment = TextAnchor.MiddleRight;
+                GUILayout.Label("[Klik pilihan di atas atau tekan tombol 1 / 2 | ESC: Batal]", footerStyle);
+
                 GUILayout.EndArea();
             }
 

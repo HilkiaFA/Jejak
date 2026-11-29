@@ -22,17 +22,31 @@ namespace Jejak.Gameplay3
         private Vector3 startSpawnPos;
         private Vector3 currentPatrolTarget;
         private Transform currentChaseTarget;
+        private Transform checkpointTransform;
         private float lastAttackTime = 0f;
         private float lastHitByPlayerTime = -999f;
         private bool isDead = false;
         private Terrain cachedTerrain;
+        private int boarIndex = 0;
+
+        private static Gameplay3Boar[] allBoarsCache;
+        private static float lastBoarCacheTime = -1f;
 
         private void Start()
         {
             currentHP = maxHP;
+            boarIndex = transform.GetSiblingIndex();
             startSpawnPos = transform.position;
+
+            FindCheckpoint();
             SnapToGround();
             PickNewPatrolTarget();
+        }
+
+        private void FindCheckpoint()
+        {
+            GameObject cp = GameObject.Find("Checkpoint");
+            if (cp != null) checkpointTransform = cp.transform;
         }
 
         private Terrain GetTerrain()
@@ -81,6 +95,8 @@ namespace Jejak.Gameplay3
         {
             if (isDead) return;
 
+            if (checkpointTransform == null) FindCheckpoint();
+
             CheckPlayerAttackInput();
             EvaluateTargets();
 
@@ -91,6 +107,76 @@ namespace Jejak.Gameplay3
             else
             {
                 Patrol();
+            }
+
+            ApplySeparation();
+            EnforceCheckpointBoundary();
+        }
+
+        private static Gameplay3Boar[] GetAllBoars()
+        {
+            if (allBoarsCache == null || Time.time - lastBoarCacheTime > 2.0f)
+            {
+                allBoarsCache = Object.FindObjectsByType<Gameplay3Boar>(FindObjectsSortMode.None);
+                lastBoarCacheTime = Time.time;
+            }
+            return allBoarsCache;
+        }
+
+        private void ApplySeparation()
+        {
+            Gameplay3Boar[] boars = GetAllBoars();
+            if (boars == null) return;
+
+            Vector3 separation = Vector3.zero;
+            float separationRadius = 1.8f;
+
+            foreach (var other in boars)
+            {
+                if (other == null || other == this || other.isDead) continue;
+
+                Vector3 diff = transform.position - other.transform.position;
+                diff.y = 0f;
+                float dist = diff.magnitude;
+
+                if (dist < separationRadius && dist > 0.001f)
+                {
+                    float force = (separationRadius - dist) / separationRadius;
+                    separation += (diff / dist) * force;
+                }
+                else if (dist <= 0.001f)
+                {
+                    float angle = boarIndex * 72f * Mathf.Deg2Rad;
+                    separation += new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                }
+            }
+
+            if (separation.sqrMagnitude > 0.001f)
+            {
+                transform.position += separation * (3.5f * Time.deltaTime);
+                SnapToGround();
+            }
+        }
+
+        private void EnforceCheckpointBoundary()
+        {
+            if (checkpointTransform == null) return;
+
+            Vector3 toBoar = transform.position - checkpointTransform.position;
+            toBoar.y = 0f;
+            float dist = toBoar.magnitude;
+            float safeLimit = 4.8f;
+
+            if (dist < safeLimit)
+            {
+                Vector3 pushDir = dist > 0.01f ? toBoar.normalized : transform.forward;
+                pushDir.y = 0f;
+                transform.position = new Vector3(
+                    checkpointTransform.position.x + pushDir.x * safeLimit,
+                    transform.position.y,
+                    checkpointTransform.position.z + pushDir.z * safeLimit
+                );
+                SnapToGround();
             }
         }
 
@@ -169,7 +255,12 @@ namespace Jejak.Gameplay3
 
         private void ChaseAndAttack()
         {
-            Vector3 dir = currentChaseTarget.position - transform.position;
+            Vector3 targetPos = currentChaseTarget.position;
+            float angleOffset = (boarIndex * 72f) * Mathf.Deg2Rad;
+            Vector3 flankOffset = new Vector3(Mathf.Cos(angleOffset), 0, Mathf.Sin(angleOffset)) * 1.5f;
+            targetPos += flankOffset;
+
+            Vector3 dir = targetPos - transform.position;
             dir.y = 0;
 
             if (dir.magnitude > 0.2f)
@@ -177,7 +268,7 @@ namespace Jejak.Gameplay3
                 Quaternion rot = Quaternion.LookRotation(dir.normalized);
                 transform.rotation = Quaternion.Slerp(transform.rotation, rot, 8f * Time.deltaTime);
 
-                Vector3 target = new Vector3(currentChaseTarget.position.x, transform.position.y, currentChaseTarget.position.z);
+                Vector3 target = new Vector3(targetPos.x, transform.position.y, targetPos.z);
                 transform.position = Vector3.MoveTowards(transform.position, target, chaseSpeed * Time.deltaTime);
                 SnapToGround();
             }

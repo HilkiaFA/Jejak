@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Jejak.Player;
 
 namespace Jejak.Gameplay1
 {
@@ -33,12 +34,17 @@ namespace Jejak.Gameplay1
         [SerializeField] private Transform invasionTargetPoint;
 
         private Transform playerTransform;
+        private Transform checkpointTransform;
         private Vector3 startNestPosition;
         private Quaternion startNestRotation;
         private float lastAttackTime = -999f;
         private float lastHitByPlayerTime = -999f;
         private bool isPlayerNearby = false;
         private Terrain cachedTerrain;
+        private int boarIndex = 0;
+
+        private static BoarAI[] allBoarsCache;
+        private static float lastBoarCacheTime = -1f;
 
         public int CurrentHP => currentHP;
         public int MaxHP => maxHP;
@@ -46,36 +52,44 @@ namespace Jejak.Gameplay1
         private void Start()
         {
             currentHP = maxHP;
+            boarIndex = transform.GetSiblingIndex();
 
-            SpreadOverlappingBoars();
-            StickToGround();
+            FindPlayer();
+            FindCheckpoint();
+
+            float angle = boarIndex * (360f / 5f) * Mathf.Deg2Rad;
+            Vector3 offset = new Vector3(Mathf.Cos(angle) * 2.2f, 0f, Mathf.Sin(angle) * 2.2f);
 
             if (nestTransform != null)
             {
-                startNestPosition = nestTransform.position;
+                startNestPosition = nestTransform.position + offset;
                 startNestRotation = nestTransform.rotation;
             }
             else
             {
-                startNestPosition = transform.position;
+                startNestPosition = transform.position + offset;
                 startNestRotation = transform.rotation;
             }
 
-            FindPlayer();
+            transform.position = startNestPosition;
+            StickToGround();
         }
 
-        private void SpreadOverlappingBoars()
+        private void FindPlayer()
         {
-            Collider[] overlaps = Physics.OverlapSphere(transform.position, 0.5f);
-            foreach (var col in overlaps)
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null)
             {
-                if (col.gameObject != gameObject && col.GetComponent<BoarAI>() != null)
-                {
-                    int index = transform.GetSiblingIndex();
-                    float angle = index * 72f * Mathf.Deg2Rad;
-                    transform.position += new Vector3(Mathf.Cos(angle) * 1.5f, 0f, Mathf.Sin(angle) * 1.5f);
-                    break;
-                }
+                playerTransform = playerObj.transform;
+            }
+        }
+
+        private void FindCheckpoint()
+        {
+            GameObject cp = GameObject.Find("Checkpoint");
+            if (cp != null)
+            {
+                checkpointTransform = cp.transform;
             }
         }
 
@@ -133,15 +147,6 @@ namespace Jejak.Gameplay1
             }
         }
 
-        private void FindPlayer()
-        {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null)
-            {
-                playerTransform = playerObj.transform;
-            }
-        }
-
         private void Update()
         {
             if (currentState == BoarState.Dead) return;
@@ -152,6 +157,11 @@ namespace Jejak.Gameplay1
                 return;
             }
 
+            if (checkpointTransform == null)
+            {
+                FindCheckpoint();
+            }
+
             float distToPlayer = Vector3.Distance(playerTransform.position, transform.position);
             isPlayerNearby = (distToPlayer <= 2.5f);
 
@@ -159,14 +169,85 @@ namespace Jejak.Gameplay1
             EvaluateState();
             ExecuteMovement();
 
+            ApplySeparation();
+            EnforceCheckpointBoundary();
+
             if (currentState == BoarState.Guarding)
             {
                 StickToGround();
             }
         }
 
+        private static BoarAI[] GetAllBoars()
+        {
+            if (allBoarsCache == null || Time.time - lastBoarCacheTime > 2.0f)
+            {
+                allBoarsCache = Object.FindObjectsByType<BoarAI>(FindObjectsSortMode.None);
+                lastBoarCacheTime = Time.time;
+            }
+            return allBoarsCache;
+        }
+
+        private void ApplySeparation()
+        {
+            BoarAI[] boars = GetAllBoars();
+            if (boars == null) return;
+
+            Vector3 separation = Vector3.zero;
+            float separationRadius = 1.8f;
+
+            foreach (var other in boars)
+            {
+                if (other == null || other == this || other.currentState == BoarState.Dead) continue;
+
+                Vector3 diff = transform.position - other.transform.position;
+                diff.y = 0f;
+                float dist = diff.magnitude;
+
+                if (dist < separationRadius && dist > 0.001f)
+                {
+                    float force = (separationRadius - dist) / separationRadius;
+                    separation += (diff / dist) * force;
+                }
+                else if (dist <= 0.001f)
+                {
+                    float angle = boarIndex * 72f * Mathf.Deg2Rad;
+                    separation += new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                }
+            }
+
+            if (separation.sqrMagnitude > 0.001f)
+            {
+                transform.position += separation * (3.5f * Time.deltaTime);
+                StickToGround();
+            }
+        }
+
+        private void EnforceCheckpointBoundary()
+        {
+            if (checkpointTransform == null) return;
+
+            Vector3 toBoar = transform.position - checkpointTransform.position;
+            toBoar.y = 0f;
+            float dist = toBoar.magnitude;
+            float safeLimit = 4.8f;
+
+            if (dist < safeLimit)
+            {
+                Vector3 pushDir = dist > 0.01f ? toBoar.normalized : transform.forward;
+                pushDir.y = 0f;
+                transform.position = new Vector3(
+                    checkpointTransform.position.x + pushDir.x * safeLimit,
+                    transform.position.y,
+                    checkpointTransform.position.z + pushDir.z * safeLimit
+                );
+                StickToGround();
+            }
+        }
+
         private void CheckPlayerAttackInput()
         {
+            if (PlayerController.Instance != null && PlayerController.Instance.IsInDialogue) return;
             if (!isPlayerNearby) return;
 
             var keyboard = Keyboard.current;
@@ -261,7 +342,7 @@ namespace Jejak.Gameplay1
                     }
                     else if (currentState == BoarState.Returning)
                     {
-                        if (Vector3.Distance(transform.position, startNestPosition) < 0.5f)
+                        if (Vector3.Distance(transform.position, startNestPosition) < 0.8f)
                         {
                             currentState = BoarState.Guarding;
                         }
@@ -296,7 +377,25 @@ namespace Jejak.Gameplay1
                 case BoarState.Chasing:
                     if (playerTransform != null)
                     {
-                        MoveTowardsTarget(playerTransform.position, chaseSpeed);
+                        Vector3 targetPos = playerTransform.position;
+
+                        if (Gameplay1Manager.Instance != null && Gameplay1Manager.Instance.IsPlayerInCheckpoint && checkpointTransform != null)
+                        {
+                            Vector3 fromCP = transform.position - checkpointTransform.position;
+                            fromCP.y = 0f;
+                            if (fromCP.sqrMagnitude < 0.01f) fromCP = transform.forward;
+                            float angleOffset = (boarIndex * 72f) * Mathf.Deg2Rad;
+                            Vector3 surroundOffset = new Vector3(Mathf.Cos(angleOffset), 0, Mathf.Sin(angleOffset)) * 1.0f;
+                            targetPos = checkpointTransform.position + fromCP.normalized * 5.2f + surroundOffset;
+                        }
+                        else
+                        {
+                            float angleOffset = (boarIndex * 72f) * Mathf.Deg2Rad;
+                            Vector3 flankOffset = new Vector3(Mathf.Cos(angleOffset), 0, Mathf.Sin(angleOffset)) * 1.5f;
+                            targetPos += flankOffset;
+                        }
+
+                        MoveTowardsTarget(targetPos, chaseSpeed);
 
                         if (Vector3.Distance(transform.position, playerTransform.position) <= attackRange)
                         {
@@ -309,18 +408,35 @@ namespace Jejak.Gameplay1
                     break;
 
                 case BoarState.Invading:
-                    Vector3 targetPos = (invasionTargetPoint != null) ? invasionTargetPoint.position : Vector3.zero;
-                    MoveTowardsTarget(targetPos, walkSpeed);
+                    Vector3 invadeTarget = GetInvadePerimeterPosition();
+                    MoveTowardsTarget(invadeTarget, walkSpeed);
                     break;
 
                 case BoarState.Returning:
                     MoveTowardsTarget(startNestPosition, walkSpeed);
-                    if (Vector3.Distance(transform.position, startNestPosition) < 0.5f)
+                    if (Vector3.Distance(transform.position, startNestPosition) < 0.8f)
                     {
                         currentState = BoarState.Guarding;
                     }
                     break;
             }
+        }
+
+        private Vector3 GetInvadePerimeterPosition()
+        {
+            if (checkpointTransform != null)
+            {
+                float angle = boarIndex * 72f * Mathf.Deg2Rad;
+                Vector3 ringOffset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * 5.5f;
+                return checkpointTransform.position + ringOffset;
+            }
+
+            if (invasionTargetPoint != null)
+            {
+                return invasionTargetPoint.position;
+            }
+
+            return startNestPosition;
         }
 
         private void MoveTowardsTarget(Vector3 targetPos, float speed)

@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Jejak.Player;
 
 namespace Jejak.Gameplay2
 {
@@ -37,15 +38,30 @@ namespace Jejak.Gameplay2
         public bool isClassificationRevealed = false;
         [SerializeField] private float interactDistance = 2.5f;
 
+        [Header("Respawn Settings")]
+        [SerializeField] private float respawnCooldown = 15.0f;
+
         private Transform playerTransform;
         private bool isPlayerNearby = false;
         private float lastHitTime = 0f;
         private float hitCooldown = 0.5f;
         private Vector3 startPosition;
+        private Quaternion startRotation;
+        private Vector3 startScale;
+        private Coroutine respawnRoutine;
+        private float respawnTimer = 0f;
 
         private void OnValidate()
         {
             ApplyTreeTypeDefaults();
+        }
+
+        private void Awake()
+        {
+            startPosition = transform.position;
+            startRotation = transform.rotation;
+            startScale = transform.localScale;
+            if (startScale == Vector3.zero) startScale = Vector3.one;
         }
 
         private void ApplyTreeTypeDefaults()
@@ -114,7 +130,13 @@ namespace Jejak.Gameplay2
         private void Start()
         {
             ApplyTreeTypeDefaults();
-            startPosition = transform.position;
+            if (startScale == Vector3.zero)
+            {
+                startPosition = transform.position;
+                startRotation = transform.rotation;
+                startScale = transform.localScale;
+                if (startScale == Vector3.zero) startScale = Vector3.one;
+            }
             ResetTree();
 
             GameObject p = GameObject.FindGameObjectWithTag("Player");
@@ -123,7 +145,18 @@ namespace Jejak.Gameplay2
 
         private void Update()
         {
-            if (isFelled) return;
+            if (isFelled)
+            {
+                if (respawnTimer > 0f)
+                {
+                    respawnTimer -= Time.deltaTime;
+                    if (respawnTimer <= 0f)
+                    {
+                        ResetTree();
+                    }
+                }
+                return;
+            }
 
             if (playerTransform == null)
             {
@@ -138,6 +171,8 @@ namespace Jejak.Gameplay2
 
             if (isPlayerNearby)
             {
+                if (PlayerController.Instance != null && PlayerController.Instance.IsInDialogue) return;
+
                 var keyboard = Keyboard.current;
                 var mouse = Mouse.current;
 
@@ -203,23 +238,6 @@ namespace Jejak.Gameplay2
             }
         }
 
-        private void FellTree()
-        {
-            isFelled = true;
-            isPlayerNearby = false;
-
-            Renderer rend = GetComponent<Renderer>();
-            if (rend != null) rend.enabled = false;
-
-            Collider col = GetComponent<Collider>();
-            if (col != null) col.enabled = false;
-
-            if (Gameplay2Manager.Instance != null)
-            {
-                Gameplay2Manager.Instance.AddWoodAndSeedling(woodReward, seedlingReward);
-            }
-        }
-
         private IEnumerator ShakeRoutine()
         {
             Vector3 orig = transform.position;
@@ -231,18 +249,114 @@ namespace Jejak.Gameplay2
             transform.position = orig;
         }
 
+        private void FellTree()
+        {
+            isFelled = true;
+            isPlayerNearby = false;
+            respawnTimer = respawnCooldown;
+            Debug.Log($"<color=green>[Pohon Tumbang] {treeName} tumbang! Mendapatkan {woodReward} Balok & {seedlingReward} Bibit. Akan muncul kembali dalam {respawnCooldown} detik.</color>");
+
+            if (Gameplay2Manager.Instance != null)
+            {
+                Gameplay2Manager.Instance.AddWoodAndSeedling(woodReward, seedlingReward);
+            }
+
+            if (respawnRoutine != null)
+            {
+                StopCoroutine(respawnRoutine);
+            }
+            respawnRoutine = StartCoroutine(FellAndRespawnRoutine());
+        }
+
+        private IEnumerator FellAndRespawnRoutine()
+        {
+            float fallDuration = 0.8f;
+            float elapsed = 0f;
+            Quaternion initialRot = transform.rotation;
+            Quaternion targetRot = initialRot * Quaternion.Euler(70f, 0f, 0f);
+
+            while (elapsed < fallDuration)
+            {
+                transform.rotation = Quaternion.Slerp(initialRot, targetRot, elapsed / fallDuration);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            SetTreeVisualsActive(false);
+
+            yield return new WaitForSeconds(respawnCooldown);
+
+            ResetTree();
+        }
+
+        private void SetTreeVisualsActive(bool active)
+        {
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            foreach (var r in renderers)
+            {
+                r.enabled = active;
+            }
+
+            Collider[] colliders = GetComponentsInChildren<Collider>(true);
+            foreach (var c in colliders)
+            {
+                c.enabled = active;
+            }
+        }
+
         public void ResetTree()
         {
+            if (respawnRoutine != null)
+            {
+                StopCoroutine(respawnRoutine);
+                respawnRoutine = null;
+            }
+
             isFelled = false;
+            respawnTimer = 0f;
             currentHP = maxHP;
-            isClassificationRevealed = false;
+
+            if (Gameplay2Manager.Instance != null && Gameplay2Manager.Instance.wargaNPC != null && Gameplay2Manager.Instance.wargaNPC.isRecruited)
+            {
+                isClassificationRevealed = true;
+            }
+            else
+            {
+                isClassificationRevealed = false;
+            }
+
             transform.position = startPosition;
+            transform.rotation = startRotation;
+            transform.localScale = startScale;
 
-            Renderer rend = GetComponent<Renderer>();
-            if (rend != null) rend.enabled = true;
+            SetTreeVisualsActive(true);
 
-            Collider col = GetComponent<Collider>();
-            if (col != null) col.enabled = true;
+            StartCoroutine(GrowAnimationRoutine());
+            Debug.Log($"<color=cyan>[Pohon Respawn] {treeName} telah tumbuh kembali!</color>");
+        }
+
+        private IEnumerator GrowAnimationRoutine()
+        {
+            float duration = 0.5f;
+            float elapsed = 0f;
+            Vector3 start = startScale * 0.1f;
+
+            while (elapsed < duration)
+            {
+                transform.localScale = Vector3.Lerp(start, startScale, elapsed / duration);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+            transform.localScale = startScale;
+        }
+
+        private void OnDisable()
+        {
+            if (respawnRoutine != null)
+            {
+                StopCoroutine(respawnRoutine);
+                respawnRoutine = null;
+            }
         }
 
         private void OnGUI()

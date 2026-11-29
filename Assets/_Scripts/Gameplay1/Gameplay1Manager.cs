@@ -93,10 +93,11 @@ namespace Jejak.Gameplay1
             {
                 playerObject = GameObject.FindGameObjectWithTag("Player");
             }
-            if (boars.Count == 0)
-            {
-                boars.AddRange(FindObjectsByType<BoarAI>(FindObjectsSortMode.None));
-            }
+
+            boars.Clear();
+            boars.AddRange(FindObjectsByType<BoarAI>(FindObjectsSortMode.None));
+
+            trees.RemoveAll(t => t == null);
             if (trees.Count == 0)
             {
                 trees.AddRange(FindObjectsByType<TreeChop>(FindObjectsSortMode.None));
@@ -105,7 +106,7 @@ namespace Jejak.Gameplay1
 
         private void Update()
         {
-            if (playerObject == null || checkpointPoint == null)
+            if (playerObject == null || checkpointPoint == null || boars.Count == 0)
             {
                 FindReferences();
             }
@@ -114,7 +115,7 @@ namespace Jejak.Gameplay1
             {
                 Vector3 diff = playerObject.transform.position - checkpointPoint.position;
                 diff.y = 0f;
-                IsPlayerInCheckpoint = (diff.magnitude <= 3.5f);
+                IsPlayerInCheckpoint = (diff.magnitude <= 3.8f);
             }
 
             if (currentWood >= targetWood && IsPlayerInCheckpoint && currentPhase != GameplayPhase.GameplayFinished && !isResetting)
@@ -126,6 +127,8 @@ namespace Jejak.Gameplay1
         public void StartGameplay1()
         {
             Debug.Log("<color=green>[Gameplay 1] Dimulai! Tujuan: Kumpulkan 100 Balok Kayu.</color>");
+
+            FindReferences();
 
             mcCurrentHP = mcMaxHP;
             currentWood = 0;
@@ -233,6 +236,8 @@ namespace Jejak.Gameplay1
                 Gameplay1HUD.Instance.ShowBanner($"Balok belum mencapai 100 ({currentWood}/{targetWood}).\nBabi hutan kembali ke sarang... Bersiap Siklus Berikutnya!", 4f);
             }
 
+            FindReferences();
+
             foreach (var boar in boars)
             {
                 if (boar != null) boar.ResetToNest();
@@ -300,6 +305,7 @@ namespace Jejak.Gameplay1
 
             TeleportPlayerToSpawn();
 
+            FindReferences();
             foreach (var boar in boars)
             {
                 if (boar != null) boar.ResetToNest();

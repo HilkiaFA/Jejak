@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Jejak.Player;
 
 namespace Jejak.Gameplay2
 {
@@ -23,6 +24,11 @@ namespace Jejak.Gameplay2
         private float lastHitByPlayerTime = -999f;
         private bool isDead = false;
         private Terrain cachedTerrain;
+        private Transform checkpointTransform;
+        private int boarIndex = 0;
+
+        private static Gameplay2Boar[] allBoarsCache;
+        private static float lastBoarCacheTime = -1f;
 
         public int CurrentHP => currentHP;
         public int MaxHP => maxHP;
@@ -30,9 +36,23 @@ namespace Jejak.Gameplay2
         private void Start()
         {
             currentHP = maxHP;
-            SnapToGround();
-            startNestPos = transform.position;
+            boarIndex = transform.GetSiblingIndex();
+
+            FindCheckpoint();
+
+            float angle = boarIndex * 72f * Mathf.Deg2Rad;
+            Vector3 offset = new Vector3(Mathf.Cos(angle) * 2.2f, 0f, Mathf.Sin(angle) * 2.2f);
+            startNestPos = transform.position + offset;
             startNestRot = transform.rotation;
+            transform.position = startNestPos;
+
+            SnapToGround();
+        }
+
+        private void FindCheckpoint()
+        {
+            GameObject cp = GameObject.Find("Checkpoint");
+            if (cp != null) checkpointTransform = cp.transform;
         }
 
         private Terrain GetTerrain()
@@ -75,24 +95,14 @@ namespace Jejak.Gameplay2
                     }
                 }
             }
-            else
-            {
-                RaycastHit hit;
-                int layerMask = LayerMask.GetMask("Default", "Terrain");
-                if (Physics.Raycast(new Vector3(transform.position.x, transform.position.y + 5f, transform.position.z), Vector3.down, out hit, 50f, layerMask, QueryTriggerInteraction.Ignore))
-                {
-                    if (hit.collider.gameObject != gameObject && !hit.collider.transform.IsChildOf(transform) && !hit.collider.CompareTag("Player") && hit.collider.GetComponent<Gameplay2Boar>() == null)
-                    {
-                        transform.position = new Vector3(transform.position.x, hit.point.y + 0.5f, transform.position.z);
-                    }
-                }
-            }
         }
 
         private void Update()
         {
             if (isDead) return;
             if (Gameplay2Manager.Instance == null) return;
+
+            if (checkpointTransform == null) FindCheckpoint();
 
             CheckPlayerAttackInput();
 
@@ -106,10 +116,81 @@ namespace Jejak.Gameplay2
                 transform.rotation = Quaternion.Slerp(transform.rotation, startNestRot, 5f * Time.deltaTime);
                 SnapToGround();
             }
+
+            ApplySeparation();
+            EnforceCheckpointBoundary();
+        }
+
+        private static Gameplay2Boar[] GetAllBoars()
+        {
+            if (allBoarsCache == null || Time.time - lastBoarCacheTime > 2.0f)
+            {
+                allBoarsCache = Object.FindObjectsByType<Gameplay2Boar>(FindObjectsSortMode.None);
+                lastBoarCacheTime = Time.time;
+            }
+            return allBoarsCache;
+        }
+
+        private void ApplySeparation()
+        {
+            Gameplay2Boar[] boars = GetAllBoars();
+            if (boars == null) return;
+
+            Vector3 separation = Vector3.zero;
+            float separationRadius = 1.8f;
+
+            foreach (var other in boars)
+            {
+                if (other == null || other == this || other.isDead) continue;
+
+                Vector3 diff = transform.position - other.transform.position;
+                diff.y = 0f;
+                float dist = diff.magnitude;
+
+                if (dist < separationRadius && dist > 0.001f)
+                {
+                    float force = (separationRadius - dist) / separationRadius;
+                    separation += (diff / dist) * force;
+                }
+                else if (dist <= 0.001f)
+                {
+                    float angle = boarIndex * 72f * Mathf.Deg2Rad;
+                    separation += new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                }
+            }
+
+            if (separation.sqrMagnitude > 0.001f)
+            {
+                transform.position += separation * (3.5f * Time.deltaTime);
+                SnapToGround();
+            }
+        }
+
+        private void EnforceCheckpointBoundary()
+        {
+            if (checkpointTransform == null) return;
+
+            Vector3 toBoar = transform.position - checkpointTransform.position;
+            toBoar.y = 0f;
+            float dist = toBoar.magnitude;
+            float safeLimit = 4.8f;
+
+            if (dist < safeLimit)
+            {
+                Vector3 pushDir = dist > 0.01f ? toBoar.normalized : transform.forward;
+                pushDir.y = 0f;
+                transform.position = new Vector3(
+                    checkpointTransform.position.x + pushDir.x * safeLimit,
+                    transform.position.y,
+                    checkpointTransform.position.z + pushDir.z * safeLimit
+                );
+                SnapToGround();
+            }
         }
 
         private void CheckPlayerAttackInput()
         {
+            if (PlayerController.Instance != null && PlayerController.Instance.IsInDialogue) return;
             if (Gameplay2Manager.Instance == null || Gameplay2Manager.Instance.playerTransform == null) return;
 
             float distToPlayer = Vector3.Distance(transform.position, Gameplay2Manager.Instance.playerTransform.position);
@@ -135,8 +216,6 @@ namespace Jejak.Gameplay2
             if (isDead) return;
 
             currentHP -= damage;
-            Debug.Log($"<color=orange>[Serang Babi G2] Babi terkena kapak (-{damage} HP)! Sisa: {currentHP}/{maxHP}</color>");
-
             StartCoroutine(FlashRedRoutine());
 
             if (currentHP <= 0)
@@ -160,8 +239,6 @@ namespace Jejak.Gameplay2
         private void Die()
         {
             isDead = true;
-            Debug.Log("<color=green>[Babi Mati G2] Babi hutan tumbang! Respawn dalam 5 detik.</color>");
-
             StartCoroutine(RespawnRoutine());
         }
 
@@ -183,8 +260,6 @@ namespace Jejak.Gameplay2
 
             if (rend != null) rend.enabled = true;
             if (col != null) col.enabled = true;
-
-            Debug.Log("<color=cyan>[Babi Respawn G2] Babi hutan telah muncul kembali di sarang.</color>");
         }
 
         private void ChaseAndAttackTargets()
@@ -226,14 +301,19 @@ namespace Jejak.Gameplay2
 
             if (bestTarget != null)
             {
-                Vector3 dir = (bestTarget.position - transform.position);
+                Vector3 targetPos = bestTarget.position;
+                float angleOffset = (boarIndex * 72f) * Mathf.Deg2Rad;
+                Vector3 flankOffset = new Vector3(Mathf.Cos(angleOffset), 0, Mathf.Sin(angleOffset)) * 1.5f;
+                targetPos += flankOffset;
+
+                Vector3 dir = (targetPos - transform.position);
                 dir.y = 0;
 
                 if (dir.magnitude > 0.2f)
                 {
                     Quaternion rot = Quaternion.LookRotation(dir.normalized);
                     transform.rotation = Quaternion.Slerp(transform.rotation, rot, 8f * Time.deltaTime);
-                    Vector3 flatTarget = new Vector3(bestTarget.position.x, transform.position.y, bestTarget.position.z);
+                    Vector3 flatTarget = new Vector3(targetPos.x, transform.position.y, targetPos.z);
                     transform.position = Vector3.MoveTowards(transform.position, flatTarget, speed * Time.deltaTime);
                     SnapToGround();
                 }
@@ -244,6 +324,23 @@ namespace Jejak.Gameplay2
                     {
                         PerformAttack(bestTarget);
                     }
+                }
+            }
+            else if (checkpointTransform != null && Gameplay2Manager.Instance.isPlayerInCheckpoint)
+            {
+                float angle = boarIndex * 72f * Mathf.Deg2Rad;
+                Vector3 ringOffset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * 5.5f;
+                Vector3 waitPos = checkpointTransform.position + ringOffset;
+                Vector3 dir = (waitPos - transform.position);
+                dir.y = 0;
+
+                if (dir.magnitude > 0.2f)
+                {
+                    Quaternion rot = Quaternion.LookRotation(dir.normalized);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, rot, 5f * Time.deltaTime);
+                    Vector3 flatTarget = new Vector3(waitPos.x, transform.position.y, waitPos.z);
+                    transform.position = Vector3.MoveTowards(transform.position, flatTarget, speed * Time.deltaTime);
+                    SnapToGround();
                 }
             }
         }

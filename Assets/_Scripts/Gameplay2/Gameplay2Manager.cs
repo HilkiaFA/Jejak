@@ -95,6 +95,7 @@ namespace Jejak.Gameplay2
             }
 
             if (boars.Count == 0) boars.AddRange(FindObjectsByType<Gameplay2Boar>(FindObjectsSortMode.None));
+            trees.RemoveAll(t => t == null);
             if (trees.Count == 0) trees.AddRange(FindObjectsByType<Gameplay2Tree>(FindObjectsSortMode.None));
         }
 

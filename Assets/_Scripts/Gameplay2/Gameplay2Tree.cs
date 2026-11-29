@@ -68,26 +68,14 @@ namespace Jejak.Gameplay2
 
         private void NormalizeTreeScale()
         {
+            Vector3 currentScale = transform.localScale;
+            if (currentScale == Vector3.zero || currentScale.x > 3.0f) currentScale = Vector3.one;
+
+            float multiplier = GetScaleMultiplierForTree(treeType);
+            currentScale = new Vector3(multiplier, multiplier, multiplier);
+            transform.localScale = currentScale;
+
             Renderer rend = GetComponentInChildren<Renderer>();
-            float currentHeight = 0f;
-            if (rend != null)
-            {
-                currentHeight = rend.bounds.size.y;
-            }
-
-            float targetHeight = GetTargetHeightForTree(treeType);
-
-            if (currentHeight > 0.05f && currentHeight < 6.5f)
-            {
-                float factor = targetHeight / currentHeight;
-                transform.localScale = transform.localScale * factor;
-            }
-            else if (Mathf.Abs(transform.lossyScale.y) < 3.5f)
-            {
-                float currentY = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
-                float factor = targetHeight / currentY;
-                transform.localScale = transform.localScale * factor;
-            }
 
             if (interactDistance < 3.2f)
             {
@@ -108,26 +96,26 @@ namespace Jejak.Gameplay2
             }
         }
 
-        private float GetTargetHeightForTree(TreeType type)
+        private float GetScaleMultiplierForTree(TreeType type)
         {
             switch (type)
             {
                 case TreeType.Beringin:
-                    return 12.0f;
+                    return 1.35f;
                 case TreeType.Ulin:
-                    return 11.5f;
+                    return 1.30f;
                 case TreeType.Merbau:
-                    return 11.0f;
+                    return 1.25f;
                 case TreeType.Jati:
-                    return 10.5f;
+                    return 1.25f;
                 case TreeType.Mahoni:
-                    return 10.0f;
+                    return 1.20f;
                 case TreeType.Gaharu:
-                    return 10.0f;
+                    return 1.20f;
                 case TreeType.Bambu:
-                    return 9.0f;
+                    return 1.15f;
                 default:
-                    return 10.5f;
+                    return 1.25f;
             }
         }
 

@@ -304,6 +304,8 @@ namespace Jejak.Gameplay1
             mcCurrentHP = mcMaxHP;
             currentWood = 0;
 
+            SetPlayerInUnsafeZone(false);
+            SetPlayerInCheckpoint(false);
             TeleportPlayerToSpawn();
 
             FindReferences();

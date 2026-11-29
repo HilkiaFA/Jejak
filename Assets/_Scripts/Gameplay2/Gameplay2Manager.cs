@@ -87,11 +87,36 @@ namespace Jejak.Gameplay2
 
             if (wargaNPC == null)
             {
-                Gameplay2NPC[] npcs = FindObjectsByType<Gameplay2NPC>(FindObjectsSortMode.None);
+                GameObject wObj = GameObject.Find("NPC_WARGA1");
+                if (wObj == null) wObj = GameObject.Find("NPC_Warga");
+                if (wObj != null)
+                {
+                    wargaNPC = wObj.GetComponent<Gameplay2NPC>();
+                }
+            }
+
+            if (mahasiswaNPC == null)
+            {
+                GameObject mObj = GameObject.Find("NPC_Mahasiswa");
+                if (mObj != null)
+                {
+                    mahasiswaNPC = mObj.GetComponent<Gameplay2NPC>();
+                    if (mahasiswaNPC == null)
+                    {
+                        mahasiswaNPC = mObj.AddComponent<Gameplay2NPC>();
+                        mahasiswaNPC.npcType = NPCType.Mahasiswa;
+                    }
+                }
+            }
+
+            if (wargaNPC == null || mahasiswaNPC == null)
+            {
+                Transform rootScope = (transform.parent != null) ? transform.parent : transform;
+                Gameplay2NPC[] npcs = rootScope.GetComponentsInChildren<Gameplay2NPC>(true);
                 foreach (var npc in npcs)
                 {
-                    if (npc.npcType == NPCType.Warga) wargaNPC = npc;
-                    else if (npc.npcType == NPCType.Mahasiswa) mahasiswaNPC = npc;
+                    if (npc.npcType == NPCType.Warga && wargaNPC == null) wargaNPC = npc;
+                    else if (npc.npcType == NPCType.Mahasiswa && mahasiswaNPC == null) mahasiswaNPC = npc;
                 }
             }
 
@@ -293,6 +318,11 @@ namespace Jejak.Gameplay2
                 if (t != null) t.ResetTree();
             }
 
+            foreach (var b in boars)
+            {
+                if (b != null) b.ResetBoar();
+            }
+
             if (checkpointTransform != null && playerTransform != null)
             {
                 CharacterController cc = playerTransform.GetComponent<CharacterController>();
@@ -302,6 +332,7 @@ namespace Jejak.Gameplay2
 
                 Player.PlayerController pc = playerTransform.GetComponent<Player.PlayerController>();
                 if (pc != null) pc.ResetVelocity();
+                isPlayerInCheckpoint = true;
             }
 
             isResetting = false;

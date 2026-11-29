@@ -277,20 +277,23 @@ namespace Jejak.Gameplay2
             {
                 Vector3 screenPos = Camera.main != null ? Camera.main.WorldToScreenPoint(nearbyNPC.transform.position + Vector3.up * 2f) : Vector3.zero;
 
-                GUIStyle promptStyle = new GUIStyle(GUI.skin.box);
-                promptStyle.fontSize = 13;
-                promptStyle.fontStyle = FontStyle.Bold;
-                promptStyle.alignment = TextAnchor.MiddleCenter;
+                if (screenPos.z > 0)
+                {
+                    GUIStyle promptStyle = new GUIStyle(GUI.skin.box);
+                    promptStyle.fontSize = 13;
+                    promptStyle.fontStyle = FontStyle.Bold;
+                    promptStyle.alignment = TextAnchor.MiddleCenter;
 
-                float bw = 260;
-                float bh = 40;
-                float px = (screenPos.z > 0) ? screenPos.x - bw / 2 : Screen.width / 2 - bw / 2;
-                float py = (screenPos.z > 0) ? Screen.height - screenPos.y - bh : Screen.height - 120;
+                    float bw = 260;
+                    float bh = 40;
+                    float px = screenPos.x - bw / 2;
+                    float py = Screen.height - screenPos.y - bh;
 
-                px = Mathf.Clamp(px, 20, Screen.width - bw - 20);
-                py = Mathf.Clamp(py, 20, Screen.height - bh - 20);
+                    px = Mathf.Clamp(px, 20, Screen.width - bw - 20);
+                    py = Mathf.Clamp(py, 20, Screen.height - bh - 20);
 
-                GUI.Box(new Rect(px, py, bw, bh), $"[Tekan E] Bicara dengan {nearbyNPC.npcName}", promptStyle);
+                    GUI.Box(new Rect(px, py, bw, bh), $"[Tekan E] Bicara dengan {nearbyNPC.npcName}", promptStyle);
+                }
             }
 
             if (currentInteractingNPC != null)

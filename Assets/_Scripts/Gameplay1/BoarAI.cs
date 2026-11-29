@@ -44,6 +44,7 @@ namespace Jejak.Gameplay1
         private Terrain cachedTerrain;
         private int boarIndex = 0;
         private AudioSource boarAudioSource;
+        private Animator animator;
 
         private static BoarAI[] allBoarsCache;
         private static float lastBoarCacheTime = -1f;
@@ -58,6 +59,8 @@ namespace Jejak.Gameplay1
 
             FindPlayer();
             FindCheckpoint();
+
+            animator = GetComponentInChildren<Animator>();
 
             float angle = boarIndex * (360f / 5f) * Mathf.Deg2Rad;
             Vector3 offset = new Vector3(Mathf.Cos(angle) * 2.2f, 0f, Mathf.Sin(angle) * 2.2f);
@@ -76,6 +79,15 @@ namespace Jejak.Gameplay1
             transform.position = startNestPosition;
             StickToGround();
             boarAudioSource = AudioManager.GetOrCreate().SetupBoarAudioSource(gameObject);
+            SetMovingAnimation(false);
+        }
+
+        private void SetMovingAnimation(bool isMoving)
+        {
+            if (animator != null)
+            {
+                animator.SetBool("IsMoving", isMoving);
+            }
         }
 
         private void FindPlayer()
@@ -115,7 +127,7 @@ namespace Jejak.Gameplay1
             if (terrain != null)
             {
                 float terrainY = terrain.SampleHeight(transform.position) + terrain.transform.position.y;
-                transform.position = new Vector3(transform.position.x, terrainY + 0.5f, transform.position.z);
+                transform.position = new Vector3(transform.position.x, terrainY + 0.02f, transform.position.z);
 
                 if (terrain.terrainData != null)
                 {
@@ -144,7 +156,7 @@ namespace Jejak.Gameplay1
                 {
                     if (hit.collider.gameObject != gameObject && !hit.collider.transform.IsChildOf(transform) && !hit.collider.CompareTag("Player") && hit.collider.GetComponent<BoarAI>() == null)
                     {
-                        transform.position = new Vector3(transform.position.x, hit.point.y + 0.5f, transform.position.z);
+                        transform.position = new Vector3(transform.position.x, hit.point.y + 0.02f, transform.position.z);
                     }
                 }
             }
@@ -296,6 +308,7 @@ namespace Jejak.Gameplay1
         private void Die()
         {
             currentState = BoarState.Dead;
+            SetMovingAnimation(false);
             if (boarAudioSource != null) boarAudioSource.Stop();
             Debug.Log("<color=green>[Babi Hutan Mati] Babi hutan tumbang! Akan respawn dalam 5 detik.</color>");
 
@@ -333,37 +346,29 @@ namespace Jejak.Gameplay1
             bool isPlayerInUnsafe = Gameplay1Manager.Instance.IsPlayerInUnsafeZone;
             bool isPlayerInCheckpoint = Gameplay1Manager.Instance.IsPlayerInCheckpoint;
 
+            if (isPlayerInCheckpoint || !isPlayerInUnsafe)
+            {
+                if (currentState == BoarState.Chasing || currentState == BoarState.Invading)
+                {
+                    currentState = BoarState.Returning;
+                }
+                else if (currentState == BoarState.Returning)
+                {
+                    if (Vector3.Distance(transform.position, startNestPosition) < 0.8f)
+                    {
+                        currentState = BoarState.Guarding;
+                    }
+                }
+                return;
+            }
+
             if (currentPhase == GameplayPhase.Phase1_SafeForest)
             {
-                if (isPlayerInUnsafe)
-                {
-                    currentState = BoarState.Chasing;
-                }
-                else
-                {
-                    if (currentState == BoarState.Chasing)
-                    {
-                        currentState = BoarState.Returning;
-                    }
-                    else if (currentState == BoarState.Returning)
-                    {
-                        if (Vector3.Distance(transform.position, startNestPosition) < 0.8f)
-                        {
-                            currentState = BoarState.Guarding;
-                        }
-                    }
-                }
+                currentState = BoarState.Chasing;
             }
             else if (currentPhase == GameplayPhase.Phase2_Invasion)
             {
-                if (isPlayerInCheckpoint)
-                {
-                    currentState = BoarState.Invading;
-                }
-                else
-                {
-                    currentState = BoarState.Chasing;
-                }
+                currentState = BoarState.Chasing;
             }
             else if (currentPhase == GameplayPhase.CycleTransition)
             {
@@ -377,28 +382,22 @@ namespace Jejak.Gameplay1
             {
                 case BoarState.Guarding:
                     transform.rotation = Quaternion.Slerp(transform.rotation, startNestRotation, rotationSpeed * Time.deltaTime);
+                    SetMovingAnimation(false);
                     break;
 
                 case BoarState.Chasing:
                     if (playerTransform != null)
                     {
-                        Vector3 targetPos = playerTransform.position;
+                        if (Gameplay1Manager.Instance != null && (Gameplay1Manager.Instance.IsPlayerInCheckpoint || !Gameplay1Manager.Instance.IsPlayerInUnsafeZone))
+                        {
+                            currentState = BoarState.Returning;
+                            return;
+                        }
 
-                        if (Gameplay1Manager.Instance != null && Gameplay1Manager.Instance.IsPlayerInCheckpoint && checkpointTransform != null)
-                        {
-                            Vector3 fromCP = transform.position - checkpointTransform.position;
-                            fromCP.y = 0f;
-                            if (fromCP.sqrMagnitude < 0.01f) fromCP = transform.forward;
-                            float angleOffset = (boarIndex * 72f) * Mathf.Deg2Rad;
-                            Vector3 surroundOffset = new Vector3(Mathf.Cos(angleOffset), 0, Mathf.Sin(angleOffset)) * 1.0f;
-                            targetPos = checkpointTransform.position + fromCP.normalized * 5.2f + surroundOffset;
-                        }
-                        else
-                        {
-                            float angleOffset = (boarIndex * 72f) * Mathf.Deg2Rad;
-                            Vector3 flankOffset = new Vector3(Mathf.Cos(angleOffset), 0, Mathf.Sin(angleOffset)) * 1.5f;
-                            targetPos += flankOffset;
-                        }
+                        Vector3 targetPos = playerTransform.position;
+                        float angleOffset = (boarIndex * 72f) * Mathf.Deg2Rad;
+                        Vector3 flankOffset = new Vector3(Mathf.Cos(angleOffset), 0, Mathf.Sin(angleOffset)) * 1.5f;
+                        targetPos += flankOffset;
 
                         MoveTowardsTarget(targetPos, chaseSpeed);
 
@@ -413,6 +412,11 @@ namespace Jejak.Gameplay1
                     break;
 
                 case BoarState.Invading:
+                    if (Gameplay1Manager.Instance != null && (Gameplay1Manager.Instance.IsPlayerInCheckpoint || !Gameplay1Manager.Instance.IsPlayerInUnsafeZone))
+                    {
+                        currentState = BoarState.Returning;
+                        return;
+                    }
                     Vector3 invadeTarget = GetInvadePerimeterPosition();
                     MoveTowardsTarget(invadeTarget, walkSpeed);
                     break;
@@ -422,6 +426,7 @@ namespace Jejak.Gameplay1
                     if (Vector3.Distance(transform.position, startNestPosition) < 0.8f)
                     {
                         currentState = BoarState.Guarding;
+                        SetMovingAnimation(false);
                     }
                     break;
             }
@@ -451,23 +456,29 @@ namespace Jejak.Gameplay1
 
             if (direction.magnitude > 0.2f)
             {
-                Quaternion targetRot = Quaternion.LookRotation(direction.normalized);
+                Quaternion targetRot = Quaternion.LookRotation(direction.normalized) * Quaternion.Euler(0f, 180f, 0f);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSpeed * Time.deltaTime);
 
                 Vector3 target = new Vector3(targetPos.x, transform.position.y, targetPos.z);
                 transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);
                 StickToGround();
+                SetMovingAnimation(true);
+            }
+            else
+            {
+                SetMovingAnimation(false);
             }
         }
 
         private void AttackPlayer()
         {
-            if (Gameplay1Manager.Instance != null && Gameplay1Manager.Instance.IsPlayerInCheckpoint)
+            if (Gameplay1Manager.Instance != null && (Gameplay1Manager.Instance.IsPlayerInCheckpoint || !Gameplay1Manager.Instance.IsPlayerInUnsafeZone))
             {
                 return;
             }
 
             lastAttackTime = Time.time;
+            if (animator != null) animator.SetTrigger("Attack");
             Debug.Log($"<color=red>[Babi Hutan] Menyeruduk MC (-{attackDamage} HP)!</color>");
 
             if (Gameplay1Manager.Instance != null)
@@ -495,6 +506,7 @@ namespace Jejak.Gameplay1
             StickToGround();
             currentHP = maxHP;
             currentState = BoarState.Guarding;
+            SetMovingAnimation(false);
 
             var col = GetComponent<Collider>();
             if (col != null) col.enabled = true;

@@ -539,6 +539,11 @@ namespace Jejak.Gameplay3
 
             mcCurrentHP = mcMaxHP;
 
+            foreach (var e in enemies)
+            {
+                if (e != null) e.ResetBoar();
+            }
+
             if (checkpointTransform != null && playerTransform != null)
             {
                 var cc = playerTransform.GetComponent<CharacterController>();
@@ -548,6 +553,7 @@ namespace Jejak.Gameplay3
 
                 var pc = playerTransform.GetComponent<Player.PlayerController>();
                 if (pc != null) pc.ResetVelocity();
+                IsPlayerInCheckpoint = true;
             }
         }
 

@@ -31,9 +31,80 @@ namespace Jejak.Gameplay2
         private Vector3 spawnPosition;
         private Quaternion spawnRotation;
         private Terrain cachedTerrain;
+        private Animator animator;
+
+        private void Awake()
+        {
+            EnsureVisuals();
+        }
+
+        private void EnsureVisuals()
+        {
+            MeshRenderer mr = GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.enabled = false;
+                Destroy(mr);
+            }
+            MeshFilter mf = GetComponent<MeshFilter>();
+            if (mf != null)
+            {
+                mf.sharedMesh = null;
+                Destroy(mf);
+            }
+
+            CapsuleCollider cc = GetComponent<CapsuleCollider>();
+            if (cc != null)
+            {
+                cc.center = new Vector3(0f, 0.9f, 0f);
+                cc.height = 1.8f;
+                cc.radius = 0.35f;
+            }
+
+            animator = GetComponentInChildren<Animator>();
+            if (animator == null)
+            {
+                animator = GetComponent<Animator>();
+            }
+
+            Transform existingModel = transform.Find("CharacterModel");
+            if (existingModel == null && (animator == null || transform.childCount == 0))
+            {
+                GameObject modelPrefab = null;
+                if (npcType == NPCType.Mahasiswa)
+                {
+                    modelPrefab = Resources.Load<GameObject>("male01_2");
+                }
+                else
+                {
+                    modelPrefab = Resources.Load<GameObject>("male02_3");
+                }
+
+                if (modelPrefab != null)
+                {
+                    GameObject model = Instantiate(modelPrefab, transform);
+                    model.name = "CharacterModel";
+                    model.transform.localPosition = Vector3.zero;
+                    model.transform.localRotation = Quaternion.identity;
+                }
+            }
+
+            animator = GetComponentInChildren<Animator>();
+            if (animator == null)
+            {
+                animator = gameObject.AddComponent<Animator>();
+            }
+
+            if (animator != null && animator.runtimeAnimatorController == null)
+            {
+                animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("Anim_Warga");
+            }
+        }
 
         private void Start()
         {
+            EnsureVisuals();
+
             if (npcType == NPCType.Warga)
             {
                 npcName = "Warga Desa";
@@ -73,17 +144,41 @@ namespace Jejak.Gameplay2
 
         private void StickToGround()
         {
+            Vector3 pos = transform.position;
+            Ray ray = new Ray(pos + Vector3.up * 2f, Vector3.down);
+            int layerMask = ~LayerMask.GetMask("Ignore Raycast");
+            if (Physics.Raycast(ray, out RaycastHit hit, 10f, layerMask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.gameObject != gameObject && !hit.collider.transform.IsChildOf(transform))
+                {
+                    transform.position = new Vector3(pos.x, hit.point.y + 0.02f, pos.z);
+                    return;
+                }
+            }
+
             Terrain terrain = GetTerrain();
             if (terrain != null)
             {
-                float terrainY = terrain.SampleHeight(transform.position) + terrain.transform.position.y;
-                transform.position = new Vector3(transform.position.x, terrainY + 1.0f, transform.position.z);
+                float terrainY = terrain.SampleHeight(pos) + terrain.transform.position.y;
+                transform.position = new Vector3(pos.x, terrainY + 0.02f, pos.z);
+            }
+        }
+
+        public void SetWalkingAnimation(bool isWalking)
+        {
+            if (animator != null)
+            {
+                animator.SetBool("IsWalking", isWalking);
             }
         }
 
         private void Update()
         {
-            if (isDead) return;
+            if (isDead)
+            {
+                SetWalkingAnimation(false);
+                return;
+            }
 
             if (isRecruited && playerTransform != null)
             {
@@ -91,6 +186,7 @@ namespace Jejak.Gameplay2
             }
             else
             {
+                SetWalkingAnimation(false);
                 StickToGround();
             }
         }
@@ -102,20 +198,27 @@ namespace Jejak.Gameplay2
             Terrain terrain = GetTerrain();
             if (terrain != null)
             {
-                targetPos.y = terrain.SampleHeight(targetPos) + terrain.transform.position.y + 1.0f;
+                targetPos.y = terrain.SampleHeight(targetPos) + terrain.transform.position.y + 0.02f;
             }
 
-            float dist = Vector3.Distance(transform.position, targetPos);
+            Vector3 currentPosFlat = new Vector3(transform.position.x, 0f, transform.position.z);
+            Vector3 targetPosFlat = new Vector3(targetPos.x, 0f, targetPos.z);
+            float dist = Vector3.Distance(currentPosFlat, targetPosFlat);
+
             if (dist > stopDistance)
             {
-                Vector3 moveDir = (targetPos - transform.position).normalized;
-                moveDir.y = 0;
+                Vector3 moveDir = (targetPosFlat - currentPosFlat).normalized;
                 if (moveDir.sqrMagnitude > 0.001f)
                 {
                     Quaternion targetRot = Quaternion.LookRotation(moveDir);
                     transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 8f * Time.deltaTime);
                 }
                 transform.position = Vector3.MoveTowards(transform.position, targetPos, followSpeed * Time.deltaTime);
+                SetWalkingAnimation(true);
+            }
+            else
+            {
+                SetWalkingAnimation(false);
             }
             StickToGround();
         }
@@ -138,6 +241,7 @@ namespace Jejak.Gameplay2
             isDead = true;
             isRecruited = false;
             currentHP = 0;
+            SetWalkingAnimation(false);
             AudioManager.GetOrCreate().PlayDeath(transform.position);
             Debug.Log($"<color=red>[NPC Mati] {npcName} tewas diseruduk babi hutan!</color>");
 
@@ -146,8 +250,11 @@ namespace Jejak.Gameplay2
                 Gameplay2HUD.Instance.ShowBanner($"{npcName} gugur diserang babi!", 3.5f);
             }
 
-            Renderer rend = GetComponent<Renderer>();
-            if (rend != null) rend.enabled = false;
+            SkinnedMeshRenderer[] renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (var r in renderers)
+            {
+                r.enabled = false;
+            }
 
             Collider col = GetComponent<Collider>();
             if (col != null) col.enabled = false;
@@ -177,10 +284,14 @@ namespace Jejak.Gameplay2
             currentHP = maxHP;
             transform.position = spawnPosition;
             transform.rotation = spawnRotation;
+            SetWalkingAnimation(false);
             StickToGround();
 
-            Renderer rend = GetComponent<Renderer>();
-            if (rend != null) rend.enabled = true;
+            SkinnedMeshRenderer[] renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (var r in renderers)
+            {
+                r.enabled = true;
+            }
 
             Collider col = GetComponent<Collider>();
             if (col != null) col.enabled = true;

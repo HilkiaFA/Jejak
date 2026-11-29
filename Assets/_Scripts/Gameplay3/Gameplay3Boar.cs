@@ -30,6 +30,7 @@ namespace Jejak.Gameplay3
         private Terrain cachedTerrain;
         private int boarIndex = 0;
         private AudioSource boarAudioSource;
+        private Animator animator;
 
         private static Gameplay3Boar[] allBoarsCache;
         private static float lastBoarCacheTime = -1f;
@@ -46,10 +47,19 @@ namespace Jejak.Gameplay3
             boarIndex = transform.GetSiblingIndex();
             startSpawnPos = transform.position;
 
+            animator = GetComponentInChildren<Animator>();
             FindCheckpoint();
             SnapToGround();
             PickNewPatrolTarget();
             boarAudioSource = AudioManager.GetOrCreate().SetupBoarAudioSource(gameObject);
+        }
+
+        private void SetMovingAnimation(bool isMoving)
+        {
+            if (animator != null)
+            {
+                animator.SetBool("IsMoving", isMoving);
+            }
         }
 
         private void FindCheckpoint()
@@ -77,7 +87,7 @@ namespace Jejak.Gameplay3
             if (terrain != null)
             {
                 float terrainY = terrain.SampleHeight(transform.position) + terrain.transform.position.y;
-                transform.position = new Vector3(transform.position.x, terrainY + 0.5f, transform.position.z);
+                transform.position = new Vector3(transform.position.x, terrainY + 0.02f, transform.position.z);
 
                 if (terrain.terrainData != null)
                 {
@@ -197,27 +207,39 @@ namespace Jejak.Gameplay3
             Terrain terrain = GetTerrain();
             if (terrain != null)
             {
-                currentPatrolTarget.y = terrain.SampleHeight(currentPatrolTarget) + terrain.transform.position.y + 0.5f;
+                currentPatrolTarget.y = terrain.SampleHeight(currentPatrolTarget) + terrain.transform.position.y + 0.02f;
             }
         }
 
         private void Patrol()
         {
+            if (Gameplay3Manager.Instance != null && Gameplay3Manager.Instance.IsPlayerInCheckpoint)
+            {
+                Vector3 toSpawn = startSpawnPos - transform.position;
+                toSpawn.y = 0;
+                if (toSpawn.magnitude > 2.0f)
+                {
+                    currentPatrolTarget = startSpawnPos;
+                }
+            }
+
             Vector3 diff = currentPatrolTarget - transform.position;
             diff.y = 0;
 
             if (diff.magnitude <= 1.0f)
             {
                 PickNewPatrolTarget();
+                SetMovingAnimation(false);
                 return;
             }
 
-            Quaternion targetRot = Quaternion.LookRotation(diff.normalized);
+            Quaternion targetRot = Quaternion.LookRotation(diff.normalized) * Quaternion.Euler(0f, 180f, 0f);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 5f * Time.deltaTime);
 
             Vector3 flatMove = new Vector3(currentPatrolTarget.x, transform.position.y, currentPatrolTarget.z);
             transform.position = Vector3.MoveTowards(transform.position, flatMove, patrolSpeed * Time.deltaTime);
             SnapToGround();
+            SetMovingAnimation(true);
         }
 
         private void EvaluateTargets()
@@ -274,12 +296,17 @@ namespace Jejak.Gameplay3
 
             if (dir.magnitude > 0.2f)
             {
-                Quaternion rot = Quaternion.LookRotation(dir.normalized);
+                Quaternion rot = Quaternion.LookRotation(dir.normalized) * Quaternion.Euler(0f, 180f, 0f);
                 transform.rotation = Quaternion.Slerp(transform.rotation, rot, 8f * Time.deltaTime);
 
                 Vector3 target = new Vector3(targetPos.x, transform.position.y, targetPos.z);
                 transform.position = Vector3.MoveTowards(transform.position, target, chaseSpeed * Time.deltaTime);
                 SnapToGround();
+                SetMovingAnimation(true);
+            }
+            else
+            {
+                SetMovingAnimation(false);
             }
 
             if (Vector3.Distance(transform.position, currentChaseTarget.position) <= attackRange)
@@ -296,6 +323,11 @@ namespace Jejak.Gameplay3
             if (Gameplay3Manager.Instance != null && Gameplay3Manager.Instance.IsPlayerInCheckpoint) return;
 
             lastAttackTime = Time.time;
+
+            if (animator != null)
+            {
+                animator.SetTrigger("Attack");
+            }
 
             if (target == Gameplay3Manager.Instance.playerTransform)
             {
@@ -361,6 +393,7 @@ namespace Jejak.Gameplay3
         private void Die()
         {
             isDead = true;
+            SetMovingAnimation(false);
             if (boarAudioSource != null) boarAudioSource.Stop();
             StartCoroutine(RespawnRoutine());
         }
@@ -380,6 +413,7 @@ namespace Jejak.Gameplay3
             currentHP = maxHP;
             isDead = false;
             PickNewPatrolTarget();
+            SetMovingAnimation(false);
 
             if (rend != null) rend.enabled = true;
             if (col != null) col.enabled = true;
@@ -393,6 +427,7 @@ namespace Jejak.Gameplay3
             transform.position = startSpawnPos;
             SnapToGround();
             PickNewPatrolTarget();
+            SetMovingAnimation(false);
 
             var col = GetComponent<Collider>();
             if (col != null) col.enabled = true;

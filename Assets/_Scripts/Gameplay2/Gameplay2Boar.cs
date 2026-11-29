@@ -10,6 +10,7 @@ namespace Jejak.Gameplay2
     {
         [Header("Settings")]
         [SerializeField] private float speed = 5.0f;
+        [SerializeField] private float walkSpeed = 3.0f;
         [SerializeField] private float attackRange = 1.3f;
         [SerializeField] private int attackDamage = 30;
         [SerializeField] private float attackCooldown = 1.5f;
@@ -28,6 +29,7 @@ namespace Jejak.Gameplay2
         private Transform checkpointTransform;
         private int boarIndex = 0;
         private AudioSource boarAudioSource;
+        private Animator animator;
 
         private static Gameplay2Boar[] allBoarsCache;
         private static float lastBoarCacheTime = -1f;
@@ -41,6 +43,7 @@ namespace Jejak.Gameplay2
             boarIndex = transform.GetSiblingIndex();
 
             FindCheckpoint();
+            animator = GetComponentInChildren<Animator>();
 
             float angle = boarIndex * 72f * Mathf.Deg2Rad;
             Vector3 offset = new Vector3(Mathf.Cos(angle) * 2.2f, 0f, Mathf.Sin(angle) * 2.2f);
@@ -50,6 +53,15 @@ namespace Jejak.Gameplay2
 
             SnapToGround();
             boarAudioSource = AudioManager.GetOrCreate().SetupBoarAudioSource(gameObject);
+            SetMovingAnimation(false);
+        }
+
+        private void SetMovingAnimation(bool isMoving)
+        {
+            if (animator != null)
+            {
+                animator.SetBool("IsMoving", isMoving);
+            }
         }
 
         private void FindCheckpoint()
@@ -77,7 +89,7 @@ namespace Jejak.Gameplay2
             if (terrain != null)
             {
                 float terrainY = terrain.SampleHeight(transform.position) + terrain.transform.position.y;
-                transform.position = new Vector3(transform.position.x, terrainY + 0.5f, transform.position.z);
+                transform.position = new Vector3(transform.position.x, terrainY + 0.02f, transform.position.z);
 
                 if (terrain.terrainData != null)
                 {
@@ -242,6 +254,7 @@ namespace Jejak.Gameplay2
         private void Die()
         {
             isDead = true;
+            SetMovingAnimation(false);
             if (boarAudioSource != null) boarAudioSource.Stop();
             StartCoroutine(RespawnRoutine());
         }
@@ -316,11 +329,16 @@ namespace Jejak.Gameplay2
 
                 if (dir.magnitude > 0.2f)
                 {
-                    Quaternion rot = Quaternion.LookRotation(dir.normalized);
+                    Quaternion rot = Quaternion.LookRotation(dir.normalized) * Quaternion.Euler(0f, 180f, 0f);
                     transform.rotation = Quaternion.Slerp(transform.rotation, rot, 8f * Time.deltaTime);
                     Vector3 flatTarget = new Vector3(targetPos.x, transform.position.y, targetPos.z);
                     transform.position = Vector3.MoveTowards(transform.position, flatTarget, speed * Time.deltaTime);
                     SnapToGround();
+                    SetMovingAnimation(true);
+                }
+                else
+                {
+                    SetMovingAnimation(false);
                 }
 
                 if (Vector3.Distance(transform.position, bestTarget.position) <= attackRange)
@@ -331,21 +349,24 @@ namespace Jejak.Gameplay2
                     }
                 }
             }
-            else if (checkpointTransform != null && Gameplay2Manager.Instance.isPlayerInCheckpoint)
+            else
             {
-                float angle = boarIndex * 72f * Mathf.Deg2Rad;
-                Vector3 ringOffset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * 5.5f;
-                Vector3 waitPos = checkpointTransform.position + ringOffset;
-                Vector3 dir = (waitPos - transform.position);
+                Vector3 dir = (startNestPos - transform.position);
                 dir.y = 0;
 
-                if (dir.magnitude > 0.2f)
+                if (dir.magnitude > 0.5f)
                 {
-                    Quaternion rot = Quaternion.LookRotation(dir.normalized);
+                    Quaternion rot = Quaternion.LookRotation(dir.normalized) * Quaternion.Euler(0f, 180f, 0f);
                     transform.rotation = Quaternion.Slerp(transform.rotation, rot, 5f * Time.deltaTime);
-                    Vector3 flatTarget = new Vector3(waitPos.x, transform.position.y, waitPos.z);
-                    transform.position = Vector3.MoveTowards(transform.position, flatTarget, speed * Time.deltaTime);
+                    Vector3 flatTarget = new Vector3(startNestPos.x, transform.position.y, startNestPos.z);
+                    transform.position = Vector3.MoveTowards(transform.position, flatTarget, walkSpeed * Time.deltaTime);
                     SnapToGround();
+                    SetMovingAnimation(true);
+                }
+                else
+                {
+                    transform.rotation = Quaternion.Slerp(transform.rotation, startNestRot, 5f * Time.deltaTime);
+                    SetMovingAnimation(false);
                 }
             }
         }
@@ -358,6 +379,7 @@ namespace Jejak.Gameplay2
             }
 
             lastAttackTime = Time.time;
+            if (animator != null) animator.SetTrigger("Attack");
 
             if (target == Gameplay2Manager.Instance.playerTransform)
             {
@@ -378,6 +400,11 @@ namespace Jejak.Gameplay2
             isInvading = true;
         }
 
+        public void ResetBoar()
+        {
+            ResetToNest();
+        }
+
         public void ResetToNest()
         {
             isInvading = false;
@@ -386,6 +413,7 @@ namespace Jejak.Gameplay2
             transform.position = startNestPos;
             transform.rotation = startNestRot;
             SnapToGround();
+            SetMovingAnimation(false);
 
             var col = GetComponent<Collider>();
             if (col != null) col.enabled = true;

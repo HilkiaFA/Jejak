@@ -32,6 +32,7 @@ namespace Jejak.Gameplay3
         private Vector3 spawnPosition;
         private Quaternion spawnRotation;
         private Terrain cachedTerrain;
+        private Animator animator;
 
         private void Awake()
         {
@@ -41,6 +42,13 @@ namespace Jejak.Gameplay3
 
         private void Start()
         {
+            animator = GetComponentInChildren<Animator>();
+            if (animator == null) animator = GetComponent<Animator>();
+            if (animator != null && animator.runtimeAnimatorController == null)
+            {
+                animator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("Anim_Warga");
+            }
+
             if (npcType == G3NPCType.Warga)
             {
                 npcName = "Warga Desa";
@@ -63,6 +71,14 @@ namespace Jejak.Gameplay3
             StickToGround();
         }
 
+        public void SetWalkingAnimation(bool isWalking)
+        {
+            if (animator != null)
+            {
+                animator.SetBool("IsWalking", isWalking);
+            }
+        }
+
         private Terrain GetTerrain()
         {
             if (cachedTerrain == null)
@@ -78,11 +94,23 @@ namespace Jejak.Gameplay3
 
         private void StickToGround()
         {
+            Vector3 pos = transform.position;
+            Ray ray = new Ray(pos + Vector3.up * 2f, Vector3.down);
+            int layerMask = ~LayerMask.GetMask("Ignore Raycast");
+            if (Physics.Raycast(ray, out RaycastHit hit, 10f, layerMask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.gameObject != gameObject && !hit.collider.transform.IsChildOf(transform))
+                {
+                    transform.position = new Vector3(pos.x, hit.point.y + 0.02f, pos.z);
+                    return;
+                }
+            }
+
             Terrain terrain = GetTerrain();
             if (terrain != null)
             {
-                float terrainY = terrain.SampleHeight(transform.position) + terrain.transform.position.y;
-                transform.position = new Vector3(transform.position.x, terrainY + 1.0f, transform.position.z);
+                float terrainY = terrain.SampleHeight(pos) + terrain.transform.position.y;
+                transform.position = new Vector3(pos.x, terrainY + 0.02f, pos.z);
             }
         }
 
@@ -109,20 +137,27 @@ namespace Jejak.Gameplay3
             Terrain terrain = GetTerrain();
             if (terrain != null)
             {
-                targetPos.y = terrain.SampleHeight(targetPos) + terrain.transform.position.y + 1.0f;
+                targetPos.y = terrain.SampleHeight(targetPos) + terrain.transform.position.y + 0.02f;
             }
 
-            float dist = Vector3.Distance(transform.position, targetPos);
+            Vector3 currentPosFlat = new Vector3(transform.position.x, 0f, transform.position.z);
+            Vector3 targetPosFlat = new Vector3(targetPos.x, 0f, targetPos.z);
+            float dist = Vector3.Distance(currentPosFlat, targetPosFlat);
+
             if (dist > stopDistance)
             {
-                Vector3 moveDir = (targetPos - transform.position).normalized;
-                moveDir.y = 0;
+                Vector3 moveDir = (targetPosFlat - currentPosFlat).normalized;
                 if (moveDir.sqrMagnitude > 0.001f)
                 {
                     Quaternion targetRot = Quaternion.LookRotation(moveDir);
                     transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 8f * Time.deltaTime);
                 }
                 transform.position = Vector3.MoveTowards(transform.position, targetPos, followSpeed * Time.deltaTime);
+                SetWalkingAnimation(true);
+            }
+            else
+            {
+                SetWalkingAnimation(false);
             }
             StickToGround();
         }
@@ -145,6 +180,7 @@ namespace Jejak.Gameplay3
             isCollapsed = true;
             currentHP = 0;
             reviveTimer = MaxReviveTime;
+            SetWalkingAnimation(false);
             AudioManager.GetOrCreate().PlayDeath(transform.position);
 
             Debug.Log($"<color=red>[GP3 NPC Tumbang] {npcName} tumbang! Waktu revive di Checkpoint: 15 detik!</color>");
@@ -204,18 +240,12 @@ namespace Jejak.Gameplay3
             var rend = GetComponent<Renderer>();
             if (rend != null)
             {
-                rend.enabled = true;
                 rend.material.color = Color.white;
+                rend.enabled = true;
             }
 
             var col = GetComponent<Collider>();
             if (col != null) col.enabled = true;
-
-            if (playerTransform != null)
-            {
-                transform.position = playerTransform.position + followOffset;
-                StickToGround();
-            }
         }
 
         public void ResetNPC()
@@ -226,13 +256,14 @@ namespace Jejak.Gameplay3
             reviveTimer = MaxReviveTime;
             transform.position = spawnPosition;
             transform.rotation = spawnRotation;
+            SetWalkingAnimation(false);
             StickToGround();
 
             var rend = GetComponent<Renderer>();
             if (rend != null)
             {
-                rend.enabled = true;
                 rend.material.color = Color.white;
+                rend.enabled = true;
             }
 
             var col = GetComponent<Collider>();

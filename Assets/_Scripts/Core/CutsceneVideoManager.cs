@@ -1,6 +1,7 @@
 using System.Collections;
 using System.IO;
 using UnityEngine;
+using UnityEngine.UI;
 using UnityEngine.Video;
 using UnityEngine.InputSystem;
 using Jejak.Player;
@@ -22,7 +23,7 @@ namespace Jejak.Core
             Gameplay3Video
         }
 
-        [Header("Video Player & UI")]
+        [Header("Video Player and UI")]
         [SerializeField] private VideoPlayer videoPlayer;
         [SerializeField] private GameObject videoScreenUI;
 
@@ -31,7 +32,7 @@ namespace Jejak.Core
         [SerializeField] private VideoClip outroVideoClip;
         [SerializeField] private VideoClip gameplay3VideoClip;
 
-        [Header("Gameplay Objects & Groups")]
+        [Header("Gameplay Objects and Groups")]
         [SerializeField] private GameObject playerObject;
         [SerializeField] private GameObject pastWorldGroup;
         [SerializeField] private GameObject gameplay1Group;
@@ -44,6 +45,10 @@ namespace Jejak.Core
         private ActiveVideo currentActiveVideo = ActiveVideo.None;
         private float videoStartTime = 0f;
         private bool hasVideoStarted = false;
+
+        private RenderTexture cutsceneRenderTexture;
+        private RawImage videoDisplayRawImage;
+        private int storedSeedlingsForGP3 = 5;
 
         private void Awake()
         {
@@ -59,6 +64,7 @@ namespace Jejak.Core
 
             FindVideoPlayerComponent();
             FindSceneReferences();
+            PrepareCutsceneDisplay();
         }
 
         private void FindVideoPlayerComponent()
@@ -90,6 +96,147 @@ namespace Jejak.Core
             if (gameplay3Group == null)
             {
                 gameplay3Group = GameObject.Find("Gameplay3_Group");
+            }
+        }
+
+        private void PrepareCutsceneDisplay()
+        {
+            ConfigureCameraAndPlayer(false);
+
+            if (gameplay1Group != null) gameplay1Group.SetActive(false);
+            if (gameplay2Group != null) gameplay2Group.SetActive(false);
+            if (gameplay3Group != null) gameplay3Group.SetActive(false);
+
+            EnsureCutsceneUI();
+
+            SetupVideoSource(introVideoClip, "Closing PKKMB 2.mp4");
+            if (videoPlayer != null)
+            {
+                videoPlayer.Prepare();
+            }
+        }
+
+        private void EnsureCutsceneUI()
+        {
+            if (videoScreenUI == null)
+            {
+                var canvasObj = GameObject.Find("Canvas");
+                if (canvasObj != null && canvasObj.GetComponent<Canvas>() != null)
+                {
+                    videoScreenUI = canvasObj;
+                }
+            }
+
+            if (videoScreenUI == null)
+            {
+                videoScreenUI = new GameObject("Canvas_Cutscene");
+                videoScreenUI.layer = 5;
+            }
+
+            videoScreenUI.SetActive(true);
+
+            Canvas canvas = videoScreenUI.GetComponent<Canvas>();
+            if (canvas == null) canvas = videoScreenUI.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 999;
+
+            var scaler = videoScreenUI.GetComponent<CanvasScaler>();
+            if (scaler == null) scaler = videoScreenUI.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var raycaster = videoScreenUI.GetComponent<GraphicRaycaster>();
+            if (raycaster == null) raycaster = videoScreenUI.AddComponent<GraphicRaycaster>();
+
+            Transform bgTr = videoScreenUI.transform.Find("BlackBackdrop");
+            if (bgTr == null)
+            {
+                GameObject bgObj = new GameObject("BlackBackdrop");
+                bgObj.transform.SetParent(videoScreenUI.transform, false);
+                bgObj.layer = 5;
+                var bgImg = bgObj.AddComponent<Image>();
+                bgImg.color = Color.black;
+                bgImg.raycastTarget = false;
+                RectTransform rt = bgObj.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.sizeDelta = Vector2.zero;
+                bgObj.transform.SetAsFirstSibling();
+            }
+
+            Transform vidTr = videoScreenUI.transform.Find("VideoRawImage");
+            if (vidTr == null)
+            {
+                GameObject vidObj = new GameObject("VideoRawImage");
+                vidObj.transform.SetParent(videoScreenUI.transform, false);
+                vidObj.layer = 5;
+                videoDisplayRawImage = vidObj.AddComponent<RawImage>();
+                videoDisplayRawImage.color = Color.white;
+                videoDisplayRawImage.raycastTarget = false;
+
+                var fitter = vidObj.AddComponent<AspectRatioFitter>();
+                fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                fitter.aspectRatio = 16f / 9f;
+
+                RectTransform rt = vidObj.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.sizeDelta = Vector2.zero;
+            }
+            else
+            {
+                videoDisplayRawImage = vidTr.GetComponent<RawImage>();
+            }
+
+            EnsureRenderTexture();
+
+            Transform hintTr = videoScreenUI.transform.Find("Text_SkipHint");
+            if (hintTr == null)
+            {
+                GameObject hintObj = new GameObject("Text_SkipHint");
+                hintObj.transform.SetParent(videoScreenUI.transform, false);
+                hintObj.layer = 5;
+                var txt = hintObj.AddComponent<Text>();
+                txt.text = "[SPASI] Lewati Cutscene";
+                txt.alignment = TextAnchor.LowerRight;
+                txt.fontSize = 20;
+                txt.fontStyle = FontStyle.Bold;
+                txt.color = new Color(1f, 1f, 1f, 0.75f);
+                txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                RectTransform rt = hintObj.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(1f, 0f);
+                rt.anchorMax = new Vector2(1f, 0f);
+                rt.pivot = new Vector2(1f, 0f);
+                rt.anchoredPosition = new Vector2(-40f, 35f);
+                rt.sizeDelta = new Vector2(350f, 50f);
+                hintObj.transform.SetAsLastSibling();
+            }
+            else
+            {
+                hintTr.SetAsLastSibling();
+            }
+        }
+
+        private void EnsureRenderTexture()
+        {
+            if (cutsceneRenderTexture == null)
+            {
+                cutsceneRenderTexture = new RenderTexture(1920, 1080, 0, RenderTextureFormat.ARGB32);
+                cutsceneRenderTexture.name = "CutsceneRenderTexture";
+                cutsceneRenderTexture.Create();
+            }
+
+            if (videoDisplayRawImage != null)
+            {
+                videoDisplayRawImage.texture = cutsceneRenderTexture;
+            }
+
+            if (videoPlayer != null)
+            {
+                videoPlayer.renderMode = VideoRenderMode.RenderTexture;
+                videoPlayer.targetTexture = cutsceneRenderTexture;
             }
         }
 
@@ -186,13 +333,9 @@ namespace Jejak.Core
             videoStartTime = Time.time;
             hasVideoStarted = false;
 
-            ConfigureCameraAndPlayer(false);
+            PrepareCutsceneDisplay();
 
-            if (gameplay1Group != null) gameplay1Group.SetActive(false);
-            if (gameplay2Group != null) gameplay2Group.SetActive(false);
-            if (gameplay3Group != null) gameplay3Group.SetActive(false);
-
-            bool videoReady = SetupVideoSource(introVideoClip, "Closing PKKMB.mp4");
+            bool videoReady = SetupVideoSource(introVideoClip, "Closing PKKMB 2.mp4");
 
             if (videoReady)
             {
@@ -215,14 +358,20 @@ namespace Jejak.Core
 
         private bool SetupVideoSource(VideoClip clip, string fallbackFileName)
         {
-            Camera targetCam = Camera.main;
-            if (targetCam == null) targetCam = FindFirstObjectByType<Camera>();
-            if (targetCam == null && playerObject != null) targetCam = playerObject.GetComponentInChildren<Camera>(true);
+            EnsureRenderTexture();
 
             videoPlayer.enabled = true;
             videoPlayer.isLooping = false;
-            videoPlayer.renderMode = VideoRenderMode.CameraNearPlane;
-            if (targetCam != null) videoPlayer.targetCamera = targetCam;
+            videoPlayer.renderMode = VideoRenderMode.RenderTexture;
+            videoPlayer.targetTexture = cutsceneRenderTexture;
+
+            var audioSrc = GetComponent<AudioSource>();
+            if (audioSrc == null) audioSrc = gameObject.AddComponent<AudioSource>();
+            audioSrc.playOnAwake = false;
+            audioSrc.volume = 1f;
+            videoPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+            videoPlayer.EnableAudioTrack(0, true);
+            videoPlayer.SetTargetAudioSource(0, audioSrc);
 
             if (clip != null)
             {
@@ -239,6 +388,22 @@ namespace Jejak.Core
                 return true;
             }
 
+            string altPath = Path.Combine(Application.dataPath, "Color", "Closing PKKMB 2.mp4");
+            if (File.Exists(altPath))
+            {
+                videoPlayer.source = VideoSource.Url;
+                videoPlayer.url = altPath;
+                return true;
+            }
+
+            string altPath2 = Path.Combine(Application.dataPath, "Color", "Closing PKKMB.mp4");
+            if (File.Exists(altPath2))
+            {
+                videoPlayer.source = VideoSource.Url;
+                videoPlayer.url = altPath2;
+                return true;
+            }
+
             return false;
         }
 
@@ -252,6 +417,20 @@ namespace Jejak.Core
 
             var pc = playerObject.GetComponent<PlayerController>();
             if (pc != null) pc.enabled = enablePlayerControls;
+
+            var fpc = playerObject.GetComponent<FirstPersonController>();
+            if (fpc != null)
+            {
+                fpc.cameraCanMove = enablePlayerControls;
+                fpc.enableJump = enablePlayerControls;
+                fpc.enableCrouch = enablePlayerControls;
+            }
+
+            var playerCanvases = playerObject.GetComponentsInChildren<Canvas>(true);
+            foreach (var c in playerCanvases)
+            {
+                c.enabled = enablePlayerControls;
+            }
         }
 
         private void OnIntroVideoFinished(VideoPlayer source)
@@ -307,14 +486,14 @@ namespace Jejak.Core
             videoStartTime = Time.time;
             hasVideoStarted = false;
 
-            ConfigureCameraAndPlayer(false);
+            PrepareCutsceneDisplay();
 
             if (pastWorldGroup != null) pastWorldGroup.SetActive(false);
             if (gameplay1Group != null) gameplay1Group.SetActive(false);
             if (gameplay2Group != null) gameplay2Group.SetActive(false);
             if (gameplay3Group != null) gameplay3Group.SetActive(false);
 
-            bool videoReady = SetupVideoSource(outroVideoClip, "Closing PKKMB 2.mp4");
+            bool videoReady = SetupVideoSource(outroVideoClip, "Closing PKKMB.mp4");
 
             if (videoReady)
             {
@@ -376,8 +555,6 @@ namespace Jejak.Core
             }
         }
 
-        private int storedSeedlingsForGP3 = 5;
-
         public void StartGameplay3Transition(int seedlings = 5)
         {
             storedSeedlingsForGP3 = seedlings;
@@ -399,7 +576,7 @@ namespace Jejak.Core
             videoStartTime = Time.time;
             hasVideoStarted = false;
 
-            ConfigureCameraAndPlayer(false);
+            PrepareCutsceneDisplay();
 
             if (pastWorldGroup != null) pastWorldGroup.SetActive(false);
             if (gameplay1Group != null) gameplay1Group.SetActive(false);
@@ -478,6 +655,16 @@ namespace Jejak.Core
             }
 
             Debug.Log("<color=green>[Gameplay] Gameplay 3 (Pemulihan Hutan) aktif dan dimulai!</color>");
+        }
+
+        private void OnDestroy()
+        {
+            if (cutsceneRenderTexture != null)
+            {
+                cutsceneRenderTexture.Release();
+                Destroy(cutsceneRenderTexture);
+                cutsceneRenderTexture = null;
+            }
         }
     }
 }
